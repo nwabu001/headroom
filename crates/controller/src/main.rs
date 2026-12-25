@@ -9,7 +9,7 @@ mod config;
 use std::collections::HashSet;
 use std::error::Error;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use headroom_policy::fleet::{Fleet, Size};
 use headroom_policy::sizing::Tuning;
@@ -50,7 +50,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// One line of JSON for each thing decided. virtax keeps it in the service's log.
 fn log(event: &str, machine: &str, more: serde_json::Value) {
-    println!("{}", json!({ "event": event, "machine": machine, "with": more }));
+    let at_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64);
+    println!("{}", json!({ "at_ms": at_ms, "event": event, "machine": machine, "with": more }));
 }
 
 impl Controller {
@@ -147,6 +148,7 @@ impl Controller {
 
         let mut orders = Orders { wait_ms: EXCHANGE_MS, can_grow: self.operator.brake, ..Orders::default() };
         let mut failed = 0;
+        let mut waited_for = 0;
         loop {
             let seen = match self.exchange(id, &orders).await {
                 Ok(seen) => seen,
@@ -177,6 +179,15 @@ impl Controller {
                     json!({ "mib": decision.try_mib, "of": seen.total_mib, "for_others": decision.hurried }),
                 );
             }
+            if decision.waits_for_mib > 0 && waited_for == 0 {
+                log(
+                    "waits",
+                    id,
+                    json!({ "for": decision.waits_for_mib, "has": seen.total_mib, "needs": seen.needs_mib,
+                    "needed": before.needs_mib, "braked": seen.braked > before.braked }),
+                );
+            }
+            waited_for = decision.waits_for_mib;
             if let Some(size) = decision.resize {
                 self.resize(machine, &seen, size, seen.braked > before.braked);
             }
