@@ -17,6 +17,11 @@ jobs:
           fc-list | grep -iE 'inter|jetbrains' | grep -iE 'medium|bold|regular|variable' | cut -d: -f1 | sort | head -20
           python video/say.py
           if [ -f video/film/top.cast ]; then ln -s video/film film; time python video/render.py; ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height -of compact headroom.mp4; ffmpeg -hide_banner -i headroom.mp4 -af volumedetect,silencedetect=n=-45dB:d=3 -vn -f null - 2>&1 | grep -E 'mean_vol|max_vol|silence_'; fi
+      - run: |
+          pip install -q faster-whisper 'av==13.1.0'
+          python -c "
+          from faster_whisper import WhisperModel
+          for s in WhisperModel('small.en', compute_type='int8').transcribe('headroom.mp4', word_timestamps=True)[0]: print('HEARD', round(s.start,1), s.text)"
       - uses: actions/upload-artifact@v4
         with: { name: sheet, path: "sheet.jpg\nheadroom.srt", if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
