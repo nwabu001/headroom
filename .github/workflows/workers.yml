@@ -1,0 +1,30 @@
+# Two workers: real virtax on one GitHub-hosted runner, each worker in a virtual machine of its own.
+name: workers
+on:
+  push: { branches: [workers] }
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+concurrency: { group: "workers-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: uname -r; nproc; free -m; lscpu | grep Model; bash scripts/runner-room.sh; bash scripts/workers-up.sh
+      - name: a machine and a move
+        run: |
+          source .virtax/env; set -x
+          NET=$(vx network create --name n --json | jq -r .id); IMG=$(vx disk from-image docker.io/library/busybox:1.37 --name base --json | jq -r .id); time vx disk wait $IMG
+          D=$(vx disk copy $IMG --json | jq -r .id); vx disk wait $D
+          time M=$(vx machine create $D --name m --cpus 1 --memory 512M --most-cpus 2 --most-memory 2G --net eth0=$NET --wait --json -- sleep 100000 | jq -r .id)
+          time vx machine exec $M --no-terminal -- cat /proc/uptime; vx machine get $M --json | jq -c '{on,phase,shape}'
+          to=worker-0; [ "$(vx machine get $M --json | jq -r .on)" = worker-0 ] && to=worker-1
+          time vx machine resize $M --memory 1024M; sleep 3; vx machine exec $M --no-terminal -- free -m
+          time vx machine move $M --to $to --wait; vx machine get $M --json | jq -c '{on,phase,shape}'
+          time vx machine exec $M --no-terminal -- cat /proc/uptime
+      - if: failure()
+        run: |
+          tail -15 .virtax/vms/*.console || true
+          for w in 10 11; do ssh ubuntu@10.77.0.$w 'uname -r; free -m; sudo journalctl --no-pager -u virtax-worker -u virtax-storage | grep -E "WARN|ERROR|error" | cut -c1-300 | tail -25'; done
