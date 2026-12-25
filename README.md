@@ -7,7 +7,21 @@ A machine with 512 MiB suddenly writes 1.5 GiB. virtax could let it grow to 3 Gi
 kernel kills the program within two seconds. With Headroom the program finishes, even when the worker is full and the
 memory first has to come back from an idle neighbour.
 
-<!-- results -->
+| 1,500 MiB written in a 512 MiB machine, 10 tries each | Survived |
+|---|---|
+| virtax alone, allowed to grow to 3 GiB | 0 of 10 |
+| Headroom, memory free on the worker | 10 of 10 |
+| Headroom, all memory held by an idle neighbour, resizes only (`brake = false`) | 1 of 10 |
+| **Headroom, all memory held by an idle neighbour** | **10 of 10** |
+
+Two full runs gave the same counts, on virtax 0.1.21 on GitHub's runners (nested KVM). With memory free on the worker the
+brake makes no difference: resizes land in time. On a full worker it is what keeps the program alive.
+
+The wait costs time. On the same host, a burst on a full worker took 7.7 and 8.1 s (medians of 5, two hosts), against 6.4
+and 6.8 s in a machine that had 3 GiB from the start: about 20% longer.
+
+The one survivor without the brake was the first burst each time. Until the controller has measured a resize it assumes
+2 s and asks early; after that it asks as late as resizes allow, so that neighbours are not disturbed for nothing.
 
 ## What it does
 
@@ -93,7 +107,7 @@ Each decision is a line of JSON in `/var/lib/virtax/services/host/headroom/log` 
 
 ```sh
 cargo test --locked --workspace        # no virtax needed
-bash e2e/burst.sh contended            # on a cluster with Headroom; see also alone, large, roomy
+bash e2e/burst.sh contended            # on a cluster with Headroom; see also alone, large, roomy; BRAKE=false says it is off
 bash e2e/life.sh shrink                # and cpus, fork, silent
 ```
 
