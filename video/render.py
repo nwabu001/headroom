@@ -50,7 +50,7 @@ results = json.load(open("video/results.json", encoding="utf-8"))
 # ---- when each line is spoken
 script = json.load(open("video/script.json", encoding="utf-8"))
 GAP, clock, at_line = 0.45, 0.5, {}
-AFTER = {"02-why": 0.7, "03-what": 0.6, "06-give": 1.0, "07-shrink": 0.6, "08-cpus": 0.8, "09-results": 1.4, "10-how": 0.7, "11-safe": 0.7, "12-end": 2.5}
+AFTER = {"02-why": 0.7, "03-what": 0.6, "06-give": 2.4, "07-shrink": 0.6, "08-cpus": 0.8, "09-results": 1.4, "10-how": 0.7, "11-safe": 0.7, "12-end": 2.5}
 for line in script:
     path = f"spoken/{line['id']}.wav"
     if os.path.exists(path):
@@ -133,7 +133,7 @@ def live(p, t):
     needs, total, braked = meter(p, 330, "web", "the program runs here", at)
     held = braked > state("web", at - 0.6)[3]
     if held: p.text((960, 308), "held by the brake, not killed", 32, AMBER, BOLD, anchor="ms")
-    meter(p, 500, "idle", "holds most of the budget", at); legend(p, 632)
+    meter(p, 500, "idle", "holds most of the budget" if state("idle", at)[1] > 1024 else "gave back what it did not need", at); legend(p, 632)
     if t >= start: ticker(p, 720, at, marks["contended"])
     done = next(when for when, text in cast("contended") if "exit 0" in text)
     if at >= done: p.text((1800, 720), f"exit 0 after {done - marks['contended']:.1f} s", 40, MINT, BOLD, anchor="rs")
