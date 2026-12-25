@@ -152,7 +152,8 @@ mod tests {
 
     #[test]
     fn meminfo_is_read_in_mib() {
-        let text = "MemTotal:  500000 kB\nMemFree:  1 kB\nMemAvailable:  400000 kB\nAnonPages: 10240 kB\nShmem: 5120 kB\n";
+        let text =
+            "MemTotal:  500000 kB\nMemFree:  1 kB\nMemAvailable:  400000 kB\nAnonPages: 10240 kB\nShmem: 5120 kB\n";
         assert_eq!(meminfo(text), Meminfo { total: 488, available: 390, named: 15 });
     }
 
