@@ -1,0 +1,25 @@
+name: video
+on: { push: { branches: [video], paths: [video/**] } }
+permissions: { contents: read }
+concurrency: { group: video, cancel-in-progress: true }
+jobs:
+  video:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter fonts-jetbrains-mono) >/dev/null &
+          at=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          curl -fsSLO $at/kokoro-v1.0.onnx & curl -fsSLO $at/voices-v1.0.bin &
+          pip install -q kokoro-onnx soundfile pillow numpy; wait
+          fc-list | grep -iE 'inter|jetbrains' | grep -iE 'medium|bold|regular|variable' | cut -d: -f1 | sort | head -20
+          python video/say.py
+          if [ -f video/film/top.cast ]; then ln -s video/film film; time python video/render.py; ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height -of compact headroom.mp4; ffmpeg -hide_banner -i headroom.mp4 -af volumedetect,silencedetect=n=-45dB:d=3 -vn -f null - 2>&1 | grep -E 'mean_vol|max_vol|silence_'; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: sheet, path: "sheet.jpg\nheadroom.srt", if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: video, path: headroom.mp4, if-no-files-found: ignore, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: thumbnail, path: thumbnail.png, if-no-files-found: ignore }

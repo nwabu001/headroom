@@ -226,6 +226,12 @@ def rewrap(p): p.d = ImageDraw.Draw(p.im); return p
 
 def shot(i): return frame(i / FPS).tobytes()
 
+def thumbnail():
+    p = Page(); p.text((110, 330), "It grows", 210, TEXT, BOLD); p.text((110, 560), "or it dies.", 210, RED, BOLD)
+    p.box(118, 690, 1684, 110, PANEL, LINE, 16); p.box(118, 690, 1180, 110, (38, 74, 64), None, 16); p.box(118, 690, 900, 110, MINT, None, 16); p.box(1090, 676, 12, 138, AMBER, None, 4)
+    p.text((118, 940), "Headroom", 84, TEXT, BOLD); p.text((560, 938), "live autoscaling for virtax", 56, MINT, SANS)
+    p.im.resize((1280, 720), Image.LANCZOS).save("thumbnail.png")
+
 def sheet(name="sheet.jpg", n=24):
     out = Image.new("RGB", (4 * 480, n // 4 * 270))
     for i in range(n): out.paste(frame(LENGTH * (i + 0.6) / n).resize((480, 270), Image.LANCZOS), (i % 4 * 480, i // 4 * 270))
@@ -234,7 +240,7 @@ def sheet(name="sheet.jpg", n=24):
 if __name__ == "__main__":
     print("length", round(LENGTH, 1), {k: round(v[0], 1) for k, v in at_line.items()})
     if "--at" in sys.argv: frame(float(sys.argv[sys.argv.index("--at") + 1])).save("frame.png"); sys.exit()
-    sheet()
+    sheet(); thumbnail()
     if "--sheet" in sys.argv: sys.exit()
     rate = 24000; sound = np.zeros(int(LENGTH * rate) + rate, np.float32)
     for line in script:
