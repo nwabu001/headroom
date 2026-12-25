@@ -7,6 +7,7 @@ mod cgroup;
 mod kernel;
 mod watch;
 
+use std::cell::Cell;
 use std::error::Error;
 use std::io;
 use std::path::Path;
@@ -32,23 +33,40 @@ const LOOK_EVERY: Duration = Duration::from_millis(25);
 const GATHER_EVERY: u32 = 4;
 const LONGEST_WAIT: Duration = Duration::from_secs(2);
 
-struct Here(Workload);
+const FIRMWARE: &str = "/sys/firmware/memmap";
+const MEMORY: &str = "/sys/devices/system/memory";
+
+struct Here {
+    workload: Workload,
+    base_mib: u64,
+    /// `MemTotal`, and what virtax has given when it was that. Counting it reads a file for each 128 MiB, so it is
+    /// done only when the kernel's own total changes.
+    given: Cell<(u64, u64)>,
+}
 
 impl Machine for Here {
+    fn base_mib(&self) -> u64 {
+        self.base_mib
+    }
     fn memory(&self) -> io::Result<Memory> {
-        Ok(kernel::memory(&read("/proc/meminfo")?))
+        let (total, available) = kernel::meminfo(&read("/proc/meminfo")?);
+        if self.given.get().0 != total {
+            self.given.set((total, kernel::given(Path::new(MEMORY), self.base_mib)?));
+        }
+        let total_mib = self.given.get().1;
+        Ok(Memory { total_mib, needs_mib: total_mib.saturating_sub(available) })
     }
     fn processors(&self) -> io::Result<Processors> {
         Ok(kernel::processors(&read("/proc/schedstat")?))
     }
     fn held(&self) -> io::Result<(u64, u64)> {
-        self.0.stat()
+        self.workload.stat()
     }
     fn events(&self) -> io::Result<(u64, u64)> {
-        self.0.events()
+        self.workload.events()
     }
     fn brake(&self, at_mib: Option<u64>) -> io::Result<()> {
-        self.0.brake(at_mib)
+        self.workload.brake(at_mib)
     }
 }
 
@@ -76,7 +94,7 @@ impl Service {
         loop {
             every.tick().await;
             if looks.is_multiple_of(GATHER_EVERY)
-                && let Err(error) = machine.0.gather()
+                && let Err(error) = machine.workload.gather()
             {
                 eprintln!("headroom: cannot gather the workload: {error}");
             }
@@ -156,7 +174,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = UnixListener::bind(&socket)?;
     go_first();
     let service = Service { watch: Arc::default(), urgent: Arc::default(), started: Instant::now() };
-    tokio::spawn(service.clone().run(Here(workload()?)));
+    let machine = Here {
+        workload: workload()?,
+        base_mib: kernel::started_with(Path::new(FIRMWARE))?,
+        given: Cell::default(),
+    };
+    tokio::spawn(service.clone().run(machine));
     println!("headroom: the agent listens on {socket}");
     tonic::transport::Server::builder()
         .add_service(GuestServer::new(service.clone()))

@@ -47,4 +47,6 @@ message Seen {
   uint64 trial_mib = 11;
   // Raised each time the machine starts from a point or wakes: what was known of it before is of another life.
   uint32 life = 12;
+  // What the machine started with. virtax takes back only what a resize added.
+  uint64 base_mib = 13;
 }

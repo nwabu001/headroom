@@ -14,6 +14,8 @@ pub const TRIAL_US: u64 = 5_000_000;
 const MISSED_PAGES: u64 = 4_096;
 
 pub trait Machine {
+    /// What it started with, in MiB.
+    fn base_mib(&self) -> u64;
     fn memory(&self) -> io::Result<Memory>;
     fn processors(&self) -> io::Result<Processors>;
     /// What the workload holds that cannot be reclaimed, in MiB, and the pages it read back.
@@ -110,6 +112,7 @@ impl Watch {
             trial: self.trying.map_or(Trial::None, |trying| trying.state) as i32,
             trial_mib: self.trying.map_or(0, |trying| trying.mib),
             life: self.seen.life,
+            base_mib: machine.base_mib(),
         };
         Ok(counts || (self.seen.trial != trial_before && self.seen.trial != Trial::Running as i32))
     }
@@ -137,6 +140,7 @@ impl Watch {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use std::cell::{Cell, RefCell};
 
@@ -159,6 +163,9 @@ mod tests {
     }
 
     impl Machine for MadeUp {
+        fn base_mib(&self) -> u64 {
+            512
+        }
         fn memory(&self) -> io::Result<Memory> {
             Ok(Memory { total_mib: self.total.get(), needs_mib: self.held.get() + 40 })
         }

@@ -4,9 +4,11 @@
 //! * [`brake`]: where the guest holds its workload back while more memory is on its way.
 //! * [`sizing`]: what size one machine should have.
 //! * [`arbiter`]: who gets what when a worker cannot give every machine what it asks for.
+//! * [`fleet`]: all machines of a worker together, over time.
 
 pub mod arbiter;
 pub mod brake;
+pub mod fleet;
 pub mod sizing;
 
 /// virtax changes a running machine's memory in steps of this many MiB, counted from what it started with.
