@@ -1,6 +1,6 @@
 //! What the kernel says, read from its files. Each parser takes text, so that it is tested without a kernel.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::path::Path;
 
@@ -23,13 +23,52 @@ pub struct Memory {
     pub needs_mib: u64,
 }
 
-/// `MemTotal` and `MemAvailable` of `/proc/meminfo`, in MiB. What is available leaves out shared memory and the part of
-/// the page cache that has to stay.
+/// `/proc/meminfo`, in MiB.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Meminfo {
+    pub total: u64,
+    /// Leaves out shared memory and the part of the page cache that has to stay.
+    pub available: u64,
+    /// What the kernel can name of the memory that cannot be reclaimed.
+    pub named: u64,
+}
+
 #[must_use]
-pub fn meminfo(text: &str) -> (u64, u64) {
+pub fn meminfo(text: &str) -> Meminfo {
     let of = table(text);
-    let mib = |name| of.get(name).copied().unwrap_or(0) >> 10;
-    (mib("MemTotal"), mib("MemAvailable"))
+    let kib = |name| of.get(name).copied().unwrap_or(0);
+    let named = ["AnonPages", "Shmem", "SUnreclaim", "KernelStack", "PageTables", "Percpu"].map(kib);
+    Meminfo {
+        total: kib("MemTotal") >> 10,
+        available: kib("MemAvailable") >> 10,
+        named: named.iter().sum::<u64>() >> 10,
+    }
+}
+
+/// The rest of what is not available, which the kernel does not name: what it reserved, and pages of its drivers.
+///
+/// It also holds pages that are only on their way. The kernel reports free pages to the host, up to 128 MiB at a time,
+/// and until the host has answered they are neither free nor available; a resize does the same with the blocks it
+/// moves. Taken at its word a machine that does nothing seems to need 128 MiB more for a moment. So the least of the
+/// last two seconds counts. What programs take is named, and is never late by it.
+#[derive(Debug, Default)]
+pub struct Unnamed {
+    seen: VecDeque<(u64, i64)>,
+}
+
+impl Unnamed {
+    const WINDOW_MS: u64 = 2_000;
+
+    /// What cannot be reclaimed of `given_mib`.
+    pub fn needs(&mut self, now_ms: u64, given_mib: u64, info: &Meminfo) -> u64 {
+        let [given, available, named] = [given_mib, info.available, info.named].map(u64::cast_signed);
+        self.seen.push_back((now_ms, given - available - named));
+        while self.seen.front().is_some_and(|&(at, _)| at + Self::WINDOW_MS < now_ms) {
+            self.seen.pop_front();
+        }
+        let least = self.seen.iter().map(|&(_, mib)| mib).min().unwrap_or(0);
+        u64::try_from(named + least).unwrap_or(0).min(given_mib)
+    }
 }
 
 /// The size of the memory the machine started with. The firmware's map is made once, as the machine boots, and a
@@ -113,7 +152,20 @@ mod tests {
 
     #[test]
     fn meminfo_is_read_in_mib() {
-        assert_eq!(meminfo("MemTotal:  500000 kB\nMemFree:  1 kB\nMemAvailable:  400000 kB\n"), (488, 390));
+        let text =
+            "MemTotal:  500000 kB\nMemFree:  1 kB\nMemAvailable:  400000 kB\nAnonPages: 10240 kB\nShmem: 5120 kB\n";
+        assert_eq!(meminfo(text), Meminfo { total: 488, available: 390, named: 15 });
+    }
+
+    #[test]
+    fn pages_on_their_way_to_the_host_are_no_need() {
+        let mut unnamed = Unnamed::default();
+        let mut needs = |now, available, named| unnamed.needs(now, 512, &Meminfo { total: 480, available, named });
+        assert_eq!(needs(0, 432, 20), 80);
+        assert_eq!(needs(25, 304, 20), 80, "128 MiB are being reported");
+        assert_eq!(needs(50, 332, 120), 180, "what a program takes counts at once");
+        assert_eq!(needs(75, 204, 120), 180, "also while pages are being reported");
+        assert_eq!(needs(2_100, 304, 20), 208, "what stays away for longer is in use");
     }
 
     #[test]
@@ -154,7 +206,7 @@ mod tests {
 
     #[test]
     fn text_that_is_not_as_expected_reads_as_nothing() {
-        assert_eq!(meminfo("what"), (0, 0));
+        assert_eq!(meminfo("what"), Meminfo::default());
         assert_eq!(processors("cpu0 1 2\n"), Processors::default());
     }
 }

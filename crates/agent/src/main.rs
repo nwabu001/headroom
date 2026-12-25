@@ -7,7 +7,7 @@ mod cgroup;
 mod kernel;
 mod watch;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::io;
 use std::path::Path;
@@ -25,7 +25,7 @@ use tokio_stream::wrappers::UnixListenerStream;
 use tonic::{Request, Response, Status};
 
 use crate::cgroup::Workload;
-use crate::kernel::{Memory, Processors, read};
+use crate::kernel::{Memory, Processors, Unnamed, read};
 use crate::watch::{Machine, Watch};
 
 const CGROUPS: &str = "/run/headroom/cgroup";
@@ -42,6 +42,8 @@ struct Here {
     /// `MemTotal`, and what virtax has given when it was that. Counting it reads a file for each 128 MiB, so it is
     /// done only when the kernel's own total changes.
     given: Cell<(u64, u64)>,
+    unnamed: RefCell<Unnamed>,
+    started: Instant,
 }
 
 impl Machine for Here {
@@ -49,12 +51,13 @@ impl Machine for Here {
         self.base_mib
     }
     fn memory(&self) -> io::Result<Memory> {
-        let (total, available) = kernel::meminfo(&read("/proc/meminfo")?);
-        if self.given.get().0 != total {
-            self.given.set((total, kernel::given(Path::new(MEMORY), self.base_mib)?));
+        let info = kernel::meminfo(&read("/proc/meminfo")?);
+        if self.given.get().0 != info.total {
+            self.given.set((info.total, kernel::given(Path::new(MEMORY), self.base_mib)?));
         }
         let total_mib = self.given.get().1;
-        Ok(Memory { total_mib, needs_mib: total_mib.saturating_sub(available) })
+        let now_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        Ok(Memory { total_mib, needs_mib: self.unnamed.borrow_mut().needs(now_ms, total_mib, &info) })
     }
     fn processors(&self) -> io::Result<Processors> {
         Ok(kernel::processors(&read("/proc/schedstat")?))
@@ -174,8 +177,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = UnixListener::bind(&socket)?;
     go_first();
     let service = Service { watch: Arc::default(), urgent: Arc::default(), started: Instant::now() };
-    let machine =
-        Here { workload: workload()?, base_mib: kernel::started_with(Path::new(FIRMWARE))?, given: Cell::default() };
+    let machine = Here {
+        workload: workload()?,
+        base_mib: kernel::started_with(Path::new(FIRMWARE))?,
+        given: Cell::default(),
+        unnamed: RefCell::default(),
+        started: service.started,
+    };
     tokio::spawn(service.clone().run(machine));
     println!("headroom: the agent listens on {socket}");
     tonic::transport::Server::builder()
