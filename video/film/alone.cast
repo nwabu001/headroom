@@ -1,0 +1,3 @@
+{"version": 2, "width": 110, "height": 12, "timestamp": 1798239197.8190968}
+[2.222, "o", "exit 137\n"]
+[2.24, "o", "[    2.818465] Out of memory: Killed process 64 (dd) total-vm:5456kB, anon-rss:1152kB, file-rss:8kB, shmem-rss:0kB, UID:0 pgtables:44kB oom_score_adj:0\n"]

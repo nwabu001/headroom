@@ -120,17 +120,18 @@ def legend(p, y):
     for c, s in ((MINT, "in use"), ((38, 74, 64), "given, free"), (PANEL, "not given"), (AMBER, "the brake")):
         p.box(x, y - 20, 26, 22, c, LINE, 5); p.text((x + 38, y), s, 25, DIM); x += 62 + font(SANS, 25).getlength(s) + 34
 
-def ticker(p, y, at, since, n=4):
-    for i, (when, c, s) in enumerate([e for e in events if since - 0.1 <= e[0] <= at][-n:]):
+def ticker(p, y, at, since, n=4, only=""):
+    for i, (when, c, s) in enumerate([e for e in events if since - 0.1 <= e[0] <= at and only in e[2]][-n:]):
         p.text((120, y + i * 46), f"{when - since:5.1f} s", 28, DIM, MONO); p.text((270, y + i * 46), s, 28, c, MONO)
 
 def live(p, t):
-    start = begin("05-brake") - 0.4; at = marks["contended"] + (t - start); at = max(at, seen["web"][0][0])
+    start = begin("05-brake") - 0.4; x = t - start; slow = x < 10
+    at = max(marks["contended"] + (min(x, 0) if x < 0 else x / 2 if slow else x - 5), seen["web"][0][0])
     top = marks["contended-over"] - 0.4; at = min(at, top)
     head(p, "a full server, budget 3 GiB", "Same program, with Headroom")
-    p.text((1800, 128), "recorded run, real time", 26, DIM, MONO, anchor="rs")
+    p.text((1800, 128), "recorded run, " + ("half speed" if slow and x >= 0 else "real time"), 26, DIM, MONO, anchor="rs")
     needs, total, braked = meter(p, 330, "web", "the program runs here", at)
-    held = braked and total <= 600
+    held = braked > state("web", at - 0.6)[3]
     if held: p.text((960, 308), "held by the brake, not killed", 32, AMBER, BOLD, anchor="ms")
     meter(p, 500, "idle", "holds most of the budget", at); legend(p, 632)
     if t >= start: ticker(p, 720, at, marks["contended"])
@@ -141,7 +142,7 @@ def shrink(p, t):
     t0, t1 = begin("07-shrink"), end("07-shrink"); a, b = marks["contended-over"] - 1.0, marks["given-back"] + 0.8
     speed = (b - a) / (t1 - t0 - 0.6); at = min(b, a + (t - t0) * speed)
     head(p, "giving it back", "Tried on the live workload first"); p.text((1800, 128), f"recorded run, {speed:.1f}× speed", 26, DIM, MONO, anchor="rs")
-    meter(p, 330, "web", "the program has ended", at); meter(p, 500, "idle", "", at); legend(p, 632); ticker(p, 720, at, marks["contended-over"])
+    meter(p, 330, "web", "the program has ended", at); meter(p, 500, "idle", "", at); legend(p, 632); ticker(p, 720, at, marks["contended-over"], only="MiB")
 
 def cpus(p, t):
     t0, t1 = begin("08-cpus"), end("08-cpus"); a, b = marks["cpus"] - 0.8, marks["cpus-back"] + 1.0

@@ -1,7 +1,7 @@
 {
  "pace": 2.2,
  "foot_at": 7.5,
- "foot": "Median time on a full server: 11.1 s. A machine that had 3 GiB from the start: 6.2 s. Fresh virtax 0.1.21 for each row.",
+ "foot": "Fresh virtax 0.1.21 for each row. Two full runs, the same counts in both.",
  "rows": [
   {
    "name": "virtax alone",

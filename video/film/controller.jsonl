@@ -1,0 +1,26 @@
+{"at_ms":1798239193071,"event":"starts","machine":"","with":{"brake":true,"budget":3072}}
+{"at_ms":1798239202076,"event":"follows","machine":"mch_e625b3ec635bb14364eb","with":{"life":0,"max":3072,"max_cpus":2,"mib":512,"min":512,"name":"warm"}}
+{"at_ms":1798239202285,"event":"resizes","machine":"mch_e625b3ec635bb14364eb","with":{"braked":false,"cpus":[1,1],"mib":[512,896],"needs":127}}
+{"at_ms":1798239204366,"event":"resizes","machine":"mch_e625b3ec635bb14364eb","with":{"braked":false,"cpus":[1,1],"mib":[896,1024],"needs":513}}
+{"at_ms":1798239205197,"event":"resizes","machine":"mch_e625b3ec635bb14364eb","with":{"braked":false,"cpus":[1,1],"mib":[1024,1152],"needs":662}}
+{"at_ms":1798239205930,"event":"resizes","machine":"mch_e625b3ec635bb14364eb","with":{"braked":false,"cpus":[1,1],"mib":[1152,1280],"needs":792}}
+{"at_ms":1798239206768,"event":"resizes","machine":"mch_e625b3ec635bb14364eb","with":{"braked":false,"cpus":[1,1],"mib":[1280,1408],"needs":936}}
+{"at_ms":1798239207551,"event":"lets-go","machine":"mch_e625b3ec635bb14364eb","with":{"why":"no machine on this worker has this address"}}
+{"at_ms":1798239209075,"event":"follows","machine":"mch_ee9a227f7ecd657a960b","with":{"life":0,"max":3072,"max_cpus":2,"mib":512,"min":512,"name":"idle"}}
+{"at_ms":1798239211076,"event":"follows","machine":"mch_7ffa041f2f5f5c257d81","with":{"life":0,"max":3072,"max_cpus":2,"mib":512,"min":512,"name":"web"}}
+{"at_ms":1798239213670,"event":"waits","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"for":640,"has":512,"needed":335,"needs":352}}
+{"at_ms":1798239213698,"event":"tries","machine":"mch_ee9a227f7ecd657a960b","with":{"for_others":true,"mib":512,"of":2560}}
+{"at_ms":1798239214749,"event":"resizes","machine":"mch_ee9a227f7ecd657a960b","with":{"braked":false,"cpus":[1,1],"mib":[2560,512],"needs":136}}
+{"at_ms":1798239214791,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":true,"cpus":[1,1],"mib":[512,1024],"needs":466}}
+{"at_ms":1798239216718,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[1,1],"mib":[1024,1152],"needs":780}}
+{"at_ms":1798239217246,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[1,1],"mib":[1152,1280],"needs":877}}
+{"at_ms":1798239217874,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[1,1],"mib":[1280,1408],"needs":984}}
+{"at_ms":1798239218504,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[1,1],"mib":[1408,1536],"needs":1092}}
+{"at_ms":1798239219131,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[1,1],"mib":[1536,1664],"needs":1202}}
+{"at_ms":1798239220479,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[1,1],"mib":[1536,1792],"needs":1324}}
+{"at_ms":1798239221108,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[1,1],"mib":[1792,1920],"needs":1431}}
+{"at_ms":1798239222554,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[1,1],"mib":[1920,2176],"needs":1618}}
+{"at_ms":1798239231449,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[1,2],"mib":[2176,2176],"needs":187}}
+{"at_ms":1798239232596,"event":"tries","machine":"mch_7ffa041f2f5f5c257d81","with":{"for_others":false,"mib":512,"of":2176}}
+{"at_ms":1798239237616,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[2,2],"mib":[2176,512],"needs":149}}
+{"at_ms":1798239254611,"event":"resizes","machine":"mch_7ffa041f2f5f5c257d81","with":{"braked":false,"cpus":[2,1],"mib":[512,512],"needs":85}}
