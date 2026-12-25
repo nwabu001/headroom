@@ -192,12 +192,19 @@ def close(p, t):
 
 cuts = [(0, hook), (begin("03-what") - 0.3, title), (begin("04-setup") - 0.3, live), (begin("07-shrink") - 0.3, shrink), (begin("08-cpus") - 0.3, cpus), (begin("09-results") - 0.3, numbers), (begin("10-how") - 0.3, how), (begin("11-safe") - 0.3, safe), (begin("12-end") - 0.3, close)]
 
-def pieces(text, most=62):
-    out, now = [], ""
-    for word in text.split():
-        if now and (len(now) + len(word) >= most or (now[-1] in ".:" and len(now) > 12)): out.append(now); now = ""
-        now = (now + " " + word).strip()
-    return out + [now]
+def pieces(text, most=66):
+    """Whole sentences where they fit, else their clauses, else even parts."""
+    out = []
+    for sentence in re.split(r"(?<=[.:]) ", text):
+        if len(sentence) <= most: out.append(sentence); continue
+        for clause in re.split(r"(?<=,) ", sentence):
+            if out and out[-1][-1] == "," and len(out[-1]) + len(clause) < most: out[-1] += " " + clause; continue
+            n = -(-len(clause) // most); now = ""; parts = []
+            for word in clause.split():
+                if now and len(parts) < n - 1 and len(now) + len(word) / 2 >= len(clause) / n: parts.append(now); now = ""
+                now = (now + " " + word).strip()
+            out += parts + [now]
+    return out
 def caption(p, t):
     for line in script:
         a, b = at_line[line["id"]]

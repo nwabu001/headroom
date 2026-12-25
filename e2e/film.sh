@@ -3,10 +3,12 @@
 source "$(dirname "$0")/lib.sh"; network film; mkdir -p results
 keep() { local name=$1; shift; python3 e2e/record.py "results/$name.cast" "$@"; }
 mark() { say "{\"at\":$(now),\"mark\":\"$1\"}" | tee -a results/marks.jsonl; }
-burst() { keep "$1" vx machine exec "$2" --no-terminal -- sh -c "${FILL}1500; code=\$?; echo exit \$code; dmesg | grep 'Killed process'; sleep ${3:-0}"; }
+burst() { keep "$1" vx machine exec "$2" --no-terminal -- sh -c "${FILL}1500; code=\$?; echo exit \$code; sleep $3; exit \$code"; }
+# The kernel may kill the shell with the program, so what became of it is asked from outside.
+alone() { keep alone sh -c 'vx machine exec "$1" --no-terminal -- sh -c "$2"; echo exit $?; vx machine exec "$1" --no-terminal -- sh -c "dmesg | grep \"Killed process\" | tail -1"' - "$1" "${FILL}1500"; }
 
 # One: without Headroom.
-A=$(machine web 3G none); mark alone; burst alone "$A"; mark alone-over; vx machine stop "$A" --force --wait >/dev/null 2>&1
+A=$(machine web 3G none); mark alone; alone "$A"; mark alone-over; vx machine stop "$A" --force --wait >/dev/null 2>&1
 
 # The controller asks early until it has measured a resize. Let it measure some, as it has on any worker in use.
 W=$(machine warm 3G '{"max":"3G"}'); within 15 followed "$W"; inside "$W" "${FILL}900" >/dev/null 2>&1; vx machine stop "$W" --force --wait >/dev/null 2>&1
