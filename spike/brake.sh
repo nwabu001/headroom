@@ -11,6 +11,8 @@ A=$(mk plain); B=$(mk braked)
 echo "== guest"; in_ "$A" 'uname -r; id; ls /proc/pressure 2>&1; mount | grep -i cgroup; grep cgroup /proc/filesystems; cat /proc/sys/vm/overcommit_memory; free -m; ps'
 echo "== cgroup2 inside"; in_ "$B" 'mkdir -p /run/cg && mount -t cgroup2 none /run/cg && cat /run/cg/cgroup.controllers && echo "+memory +cpu" > /run/cg/cgroup.subtree_control; mkdir /run/cg/work; ls /run/cg/work | tr "\n" " "'
 seen() { in_ "$1" "awk '/MemTotal/{print int(\$2/1024)}' /proc/meminfo"; }
+part=${1:?latency or burst}
+if [ "$part" = latency ]; then
 echo "== resize latency (exec overhead included)"
 t=$(now); seen "$A"; echo "exec alone $(( $(now)-t )) ms"
 for step in "--memory 1G" "--memory 2G" "--memory 1G" "--memory 512M" "--cpus 2" "--cpus 1"; do
@@ -19,6 +21,7 @@ for step in "--memory 1G" "--memory 2G" "--memory 1G" "--memory 512M" "--cpus 2"
   for _ in $(seq 60); do a=$(in_ "$A" 'echo $(nproc) $(awk "/MemTotal/{print \$2}" /proc/meminfo)'); [ "$a" != "$b" ] && break; sleep 0.05; done
   echo "$step: call $r ms, seen $(( $(now)-t )) ms, [$b] -> [$a]"
 done
+exit 0; fi
 burst='mkdir -p /b; mount -t tmpfs -o size=2500m none /b; (dd if=/dev/zero of=/b/x bs=1M count=1500 2>&1; echo "exit $?") | tail -1; ls -l /b/x'
 echo "== burst of 1500 MiB into 512 MiB, resize asked 100 ms in, NO brake"
 t=$(now); (in_ "$A" "$burst"; echo "burst ended $(( $(now)-t )) ms") & sleep 0.1; vx machine resize "$A" --memory 3G >/dev/null; wait

@@ -4,11 +4,12 @@ permissions: { contents: read }
 jobs:
   brake:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { part: [latency, burst] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: uname -r; nproc; free -m; df -h /; ls -l /dev/kvm; bash scripts/virtax-up.sh
-      - run: source .virtax/env; echo "::add-mask::$VIRTAX_API_KEY"; timeout 420 bash spike/brake.sh
+      - run: source .virtax/env; echo "::add-mask::$VIRTAX_API_KEY"; timeout 150 bash spike/brake.sh ${{ matrix.part }}
       - if: failure()
         run: sudo journalctl --no-pager -n 200 -u 'virtax-*'; sudo dmesg | tail -40
