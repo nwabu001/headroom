@@ -1,0 +1,14 @@
+name: listen
+on: { push: { branches: [video], paths: [.github/workflows/listen.yml] } }
+permissions: { contents: read, actions: read }
+jobs:
+  listen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download 51861286608 -R $GITHUB_REPOSITORY -n video & pip install -q faster-whisper; wait
+          python -c "
+          from faster_whisper import WhisperModel
+          for s in WhisperModel('small.en', compute_type='int8').transcribe('headroom.mp4')[0]: print('HEARD', round(s.start,1), s.text)"
