@@ -2,14 +2,14 @@ name: spike
 on: { workflow_dispatch: {}, push: { paths: ["spike/**", ".github/workflows/spike.yml"] } }
 permissions: { contents: read }
 jobs:
-  brake:
-    runs-on: ubuntu-24.04
+  boots:
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { part: [latency, burst] } }
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, ubuntu-26.04] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - run: uname -r; nproc; free -m; df -h /; ls -l /dev/kvm; bash scripts/virtax-up.sh
-      - run: source .virtax/env; echo "::add-mask::$VIRTAX_API_KEY"; timeout 150 bash spike/brake.sh ${{ matrix.part }}
-      - if: failure()
-        run: sudo journalctl --no-pager -n 200 -u 'virtax-*'; sudo dmesg | tail -40
+      - run: uname -r; nproc; free -m; bash scripts/virtax-up.sh 2>&1 | tail -4
+      - run: source .virtax/env; echo "::add-mask::$VIRTAX_API_KEY"; bash spike/boots.sh
+      - if: always()
+        run: sudo journalctl --no-pager -u 'virtax-worker' | grep -E 'WARN|ERROR' | cut -c1-300 | tail -20
