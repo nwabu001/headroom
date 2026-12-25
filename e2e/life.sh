@@ -24,8 +24,8 @@ silent)
   # The controller stops in the middle: the brake must not hold a workload for ever.
   M=$(machine orphan 3G '{"max":"3G"}'); check "it is followed" within 15 followed "$M"
   pid=$(pgrep -f 'headroom-controller' | head -1); sudo kill -STOP "$pid"
-  t=$(now); inside "$M" "${FILL}380" >/dev/null 2>&1; code=$?; t=$(( $(now) - t )); sudo kill -CONT "$pid"
-  check "what fits the machine is written ($t ms, exit $code)" [ $code = 0 ]; check "in under 9 s: the lease ran out" [ $t -lt 9000 ]
+  t=$(now); inside "$M" "${FILL}400" >/dev/null 2>&1; code=$?; t=$(( $(now) - t )); sudo kill -CONT "$pid"
+  check "what fits the machine is written ($t ms, exit $code)" [ $code = 0 ]; check "the brake held it" [ $t -ge 3000 ]; check "in under 9 s: the lease ran out" [ $t -lt 9000 ]
   check "the controller goes on" within 15 at_least mib "$M" 640; events "$M" ;;
 esac
 finish
