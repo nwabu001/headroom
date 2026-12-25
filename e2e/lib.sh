@@ -24,5 +24,5 @@ at_most() { [ "$($1 "$2")" -le "$3" ]; }
 followed() { sudo grep '"follows"' $LOG | grep -q "$1"; }
 events() { sudo cat $LOG | jq -c --arg m "$1" 'select(.machine==$m)'; }
 # fill MACHINE MIB: writes that much to memory that cannot be reclaimed, as fast as it goes.
-FILL='mkdir -p /b; mount -t tmpfs -o size=16g none /b; exec dd if=/dev/zero of=/b/x bs=1M count='
+FILL='mkdir -p /b; mount -t tmpfs -o size=16g none /b; dd if=/dev/zero of=/b/x bs=1M count='
 finish() { say "-- headroom"; bin=$(ls programs/headroom 2>/dev/null) && ./programs/headroom top --once; [ $FAILED = 0 ] && say PASSED || say FAILED; exit $FAILED; }

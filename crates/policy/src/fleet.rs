@@ -15,6 +15,8 @@ use crate::{STEP_MIB, round_down};
 pub const PATIENCE_MS: u64 = 15_000;
 /// A resize that the guest has not carried out after this long is taken as it is: a guest may keep memory.
 const RESIZE_MOST_MS: u64 = 20_000;
+/// Processors that the guest has not got after this long are asked for again.
+const CPUS_MOST_MS: u64 = 5_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
@@ -52,6 +54,8 @@ struct Member {
     needs_mib: u64,
     sizer: Sizer,
     resizing: Option<Resizing>,
+    /// The processors asked for, and since when. They take most of a second to come.
+    cpus_coming: Option<(u32, u64)>,
     trying: u64,
     /// Others need what it can spare: it is asked at once, not after a quiet while.
     called: bool,
@@ -100,6 +104,7 @@ impl Fleet {
             needs_mib: 0,
             sizer: Sizer::default(),
             resizing: None,
+            cpus_coming: None,
             trying: 0,
             called: false,
             short_since: None,
@@ -113,9 +118,9 @@ impl Fleet {
 
     /// The resize could not be asked for: the machine is as large as it was.
     pub fn refused(&mut self, id: &str) {
-        if let Some(member) = self.members.get_mut(id)
-            && let Some(resizing) = member.resizing.take()
-        {
+        let Some(member) = self.members.get_mut(id) else { return };
+        member.cpus_coming = None;
+        if let Some(resizing) = member.resizing.take() {
             member.size.memory_mib = resizing.from_mib;
         }
     }
@@ -143,7 +148,14 @@ impl Fleet {
 
         let tuning =
             Tuning { shrink_after_ms: if member.called { 0 } else { self.tuning.shrink_after_ms }, ..self.tuning };
-        let cpus = member.sizer.cpus(now, report, &member.bounds, &self.tuning);
+        member.cpus_coming =
+            member.cpus_coming.filter(|&(to, since)| report.cpus != to && now.saturating_sub(since) <= CPUS_MOST_MS);
+        let mut cpus = member.sizer.cpus(now, report, &member.bounds, &self.tuning);
+        if member.cpus_coming.is_some() {
+            cpus = report.cpus;
+        } else if cpus != report.cpus {
+            member.cpus_coming = Some((cpus, now));
+        }
         let mut size = Size { memory_mib: member.size.memory_mib, cpus };
         let mut try_mib = member.trying;
         match member.sizer.memory(now, report, member.size.memory_mib, &member.bounds, &tuning) {
@@ -191,7 +203,7 @@ impl Fleet {
             can_grow: member.resizing.is_some() || (size.memory_mib < most && !waited_out),
             try_mib,
             hurried: member.called,
-            resize: (size.memory_mib != was.memory_mib || cpus != report.cpus && cpus != was.cpus).then_some(size),
+            resize: (size.memory_mib != was.memory_mib || cpus != report.cpus).then_some(size),
         }
     }
 
@@ -256,6 +268,19 @@ mod tests {
         assert_eq!(first.resize, Some(Size { memory_mib: 1024, cpus: 1 }));
         assert!(first.can_grow);
         assert_eq!(fleet.report(100, "a", &sees(512, 420)).resize, None, "it is on its way");
+    }
+
+    #[test]
+    fn processors_are_asked_for_once_while_they_are_on_their_way() {
+        let mut fleet = fleet(8192, &[("a", 512)]);
+        let busy = Report { busy: 1.0, waiting: 2.0, ..sees(512, 100) };
+        let asked = |fleet: &mut Fleet, from: u64, to: u64| {
+            (from..to).step_by(100).filter(|&now| fleet.report(now, "a", &busy).resize.is_some()).count()
+        };
+        assert_eq!(asked(&mut fleet, 0, 3_000), 1);
+        assert_eq!(asked(&mut fleet, 3_000, 7_000), 1, "they never came: once more");
+        fleet.refused("a");
+        assert_eq!(asked(&mut fleet, 7_000, 8_000), 1, "it was refused: once more");
     }
 
     #[test]

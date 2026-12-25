@@ -1,7 +1,9 @@
 //! The brake: `memory.high` of the cgroup that holds the machine's workload.
 //!
-//! A resize takes far longer than a program needs to fill the memory that is left. Past `memory.high` the kernel makes
-//! the program that allocates reclaim and sleep instead of killing it, so the brake buys the time the resize takes.
+//! With memory free on the worker a resize lands in well under a second, and asking early is mostly enough. On a full
+//! worker the memory has to come from a neighbour that first shows it can do without, and that takes longer than a
+//! program needs to fill what is left. Past `memory.high` the kernel makes the program that allocates reclaim and sleep
+//! instead of killing it, so the brake buys that time.
 //! It is set from the memory the guest sees, so it lifts by itself the moment new memory is online, with no round trip.
 //!
 //! A brake that nobody releases is worse than none. It is let go when the machine cannot grow (the kernel's ordinary

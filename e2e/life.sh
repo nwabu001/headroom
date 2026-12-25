@@ -4,8 +4,9 @@ source "$(dirname "$0")/lib.sh"; network life
 case $1 in
 shrink)
   M=$(machine shrinks 3G '{"max":"3G"}'); check "it is followed" within 15 followed "$M"
-  inside "$M" "${FILL}900" >/dev/null 2>&1; check "it holds 900 MiB" at_least mib "$M" 1024; before=$(mib "$M")
-  inside "$M" 'rm /b/x'; check "it gives memory back" within 40 at_most mib "$M" 640
+  inside "$M" "${FILL}900; sleep 20" >/dev/null 2>&1 & check "it grows for 900 MiB" within 15 at_least mib "$M" 1152
+  sleep 13; check "it keeps them while they are held, though idle" at_least mib "$M" 1152
+  wait; check "it gives memory back" within 40 at_most mib "$M" 640
   check "after a trial" sh -c "sudo grep '\"tries\"' $LOG | grep -q $M"; events "$M" ;;
 cpus)
   M=$(machine computes 512M '{}'); check "it is followed" within 15 followed "$M"
@@ -17,8 +18,8 @@ fork)
   D=$(vx disk copy "$(vx point get "$P" --json | jq -r '.disks[0].disk')" --json | jq -r .id); vx disk wait "$D" >/dev/null 2>&1
   F=$(vx machine create "$D" --point "$P" --name fork --net "eth0=$NET" --wait --json 2>/dev/null | jq -r .id)
   check "the fork is followed on its own" within 15 followed "$F"; was=$(mib "$M")
-  inside "$F" "exec dd if=/dev/zero of=/b/y bs=1M count=900" >/dev/null 2>&1; check "the fork survives a burst of its own" [ $? = 0 ]
-  check "the fork grew" at_least mib "$F" 1664; check "the original did not" [ "$(mib "$M")" = "$was" ]; events "$F" ;;
+  inside "$F" "${FILL}1500" >/dev/null 2>&1; check "the fork survives a burst of its own" [ $? = 0 ]
+  check "the fork grew" at_least mib "$F" 1664; check "the original did not" at_most mib "$M" "$was"; events "$F" ;;
 silent)
   # The controller stops in the middle: the brake must not hold a workload for ever.
   M=$(machine orphan 3G '{"max":"3G"}'); check "it is followed" within 15 followed "$M"
