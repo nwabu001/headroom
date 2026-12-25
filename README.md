@@ -4,7 +4,7 @@
 processors when its programs need them and gives them back when they don't. Nothing restarts.
 
 A machine with 512 MiB suddenly writes 1.5 GiB. virtax could let it grow to 3 GiB, but nobody asks in time, so the
-kernel kills the program within two seconds. With Headroom the program finishes, even when the worker is full and the
+kernel kills the program after about two seconds. With Headroom the program finishes, even when the worker is full and the
 memory first has to come back from an idle neighbour.
 
 | 1,500 MiB written in a 512 MiB machine, 10 tries each | Survived |
@@ -14,7 +14,7 @@ memory first has to come back from an idle neighbour.
 | Headroom, all memory held by an idle neighbour, resizes only (`brake = false`) | 1 of 10 |
 | **Headroom, all memory held by an idle neighbour** | **10 of 10** |
 
-Two full runs gave the same counts, on virtax 0.1.21 on GitHub's runners (nested KVM). With memory free on the worker the
+Two full runs gave the same counts, the second after a fix to how the agent reads memory, on virtax 0.1.21 on GitHub's runners (nested KVM). With memory free on the worker the
 brake makes no difference: resizes land in time. On a full worker it is what keeps the program alive.
 
 The wait costs time. On the same host, a burst on a full worker took 7.7 and 8.1 s (medians of 5, two hosts), against 6.4
@@ -127,4 +127,4 @@ The [e2e workflow](.github/workflows/e2e.yml) runs each scenario on a fresh sing
 All of the code in this repository was written during the hackathon, with the help of Claude, an AI assistant. The
 files in [`proto/virtax`](proto/virtax) are copied from virtax under its licence.
 
-Apache-2.0.
+[Apache-2.0](LICENSE).
