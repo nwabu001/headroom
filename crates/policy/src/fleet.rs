@@ -33,6 +33,8 @@ pub struct Decision {
     pub try_mib: u64,
     /// Others wait for what it can spare: a short trial will do.
     pub hurried: bool,
+    /// What it wants and only the others can give; none when zero.
+    pub waits_for_mib: u64,
     /// For virtax: resize it now.
     pub resize: Option<Size>,
 }
@@ -203,6 +205,7 @@ impl Fleet {
             can_grow: member.resizing.is_some() || (size.memory_mib < most && !waited_out),
             try_mib,
             hurried: member.called,
+            waits_for_mib: if short { member.wants_mib } else { 0 },
             resize: (size.memory_mib != was.memory_mib || cpus != report.cpus).then_some(size),
         }
     }
@@ -297,6 +300,7 @@ mod tests {
         let busy = fleet.report(0, "busy", &braked(512, 480));
         assert_eq!(busy.resize.map(|size| size.memory_mib), Some(768));
         assert!(busy.can_grow, "it is held while the others are asked");
+        assert_eq!(busy.waits_for_mib, 1024);
         let idle = fleet.report(50, "idle", &sees(3328, 300));
         assert_eq!(idle.try_mib, 512, "asked at once, and not after a quiet while");
         assert_eq!(idle.resize, None, "nothing is taken before it has shown it can do without");
