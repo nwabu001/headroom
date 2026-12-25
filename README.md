@@ -7,6 +7,8 @@ A machine with 512 MiB suddenly writes 1.5 GiB. virtax could let it grow to 3 Gi
 kernel kills the program after about two seconds. With Headroom the program finishes, even when the worker is full and the
 memory first has to come back from an idle neighbour.
 
+**[Watch it run](https://youtu.be/X0Jbzbg-usY)** (2 minutes, drawn from recorded runs).
+
 | 1,500 MiB written in a 512 MiB machine, 10 tries each | Survived |
 |---|---|
 | virtax alone, allowed to grow to 3 GiB | 0 of 10 |
