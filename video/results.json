@@ -1,0 +1,27 @@
+{
+ "pace": 2.2,
+ "foot_at": 7.5,
+ "foot": "Median time on a full server: 11.1 s. A machine that had 3 GiB from the start: 6.2 s. Fresh virtax 0.1.21 for each row.",
+ "rows": [
+  {
+   "name": "virtax alone",
+   "note": "allowed to grow, but nobody asks",
+   "survived": 0
+  },
+  {
+   "name": "Headroom, full server, no brake",
+   "note": "resizes alone",
+   "survived": 1
+  },
+  {
+   "name": "Headroom, full server",
+   "note": "an idle neighbour gives memory back first",
+   "survived": 10
+  },
+  {
+   "name": "Headroom, room to spare",
+   "note": "memory free on the server",
+   "survived": 10
+  }
+ ]
+}
