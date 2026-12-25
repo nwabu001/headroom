@@ -1,0 +1,57 @@
+[
+ {
+  "id": "01-hook",
+  "text": "This program is about to be killed. It runs in a virtax machine with half a gigabyte of memory, and it needs one and a half.",
+  "say": "This program is about to be killed. It runs in a vir-tacks machine with half a gigabyte of memory, and it needs one and a half."
+ },
+ {
+  "id": "02-why",
+  "text": "virtax can give a running machine more. But nobody asked in time.",
+  "say": "vir-tacks can give a running machine more. But nobody asked in time."
+ },
+ {
+  "id": "03-what",
+  "text": "This is Headroom: live vertical autoscaling for virtax. Machines get memory and processors when their programs need them, and give them back when they don't. Nothing restarts.",
+  "say": "This is Headroom: live vertical autoscaling for vir-tacks. Machines get memory and processors when their programs need them, and give them back when they don't. Nothing restarts."
+ },
+ {
+  "id": "04-setup",
+  "text": "Here is the hard case: a full server. This idle machine holds almost the whole memory budget. Ours has half a gigabyte, and the same program starts.",
+  "say": "Here is the hard case: a full server. This idle machine holds almost the whole memory budget. Ours has half a gigabyte, and the same program starts."
+ },
+ {
+  "id": "05-brake",
+  "text": "This time it hits a brake. The kernel makes the program wait, instead of killing it.",
+  "say": "This time it hits a brake. The kernel makes the program wait, instead of killing it."
+ },
+ {
+  "id": "06-give",
+  "text": "Meanwhile the idle machine shows it can live with less, and gives its memory back. Ours grows, and the program finishes.",
+  "say": "Meanwhile the idle machine shows it can live with less, and gives its memory back. Ours grows, and the program finishes."
+ },
+ {
+  "id": "07-shrink",
+  "text": "When the memory is no longer needed, it goes back too. But first, Headroom tries the smaller size on the live workload. If it doesn't fit, nothing is taken.",
+  "say": "When the memory is no longer needed, it goes back too. But first, Headroom tries the smaller size on the live workload. If it doesn't fit, nothing is taken."
+ },
+ {
+  "id": "08-cpus",
+  "text": "Processors work the same way. Three busy loops start, and a second processor arrives. They end, and it leaves.",
+  "say": "Processors work the same way. Three busy loops start, and a second processor arrives. They end, and it leaves."
+ },
+ {
+  "id": "10-how",
+  "text": "Inside each machine, a small agent runs as a virtax guest service. On each worker, one controller runs as a host service. They talk over virtax's own socket. No network port is opened, and virtax is not patched.",
+  "say": "Inside each machine, a small agent runs as a vir-tacks guest service. On each worker, one controller runs as a host service. They talk over vir-tacks's own socket. No network port is opened, and vir-tacks is not patched."
+ },
+ {
+  "id": "11-safe",
+  "text": "If the controller goes silent, the brake lets go after five seconds. A fork starts a new life, apart from its original. And the controller never hands out more than the budget you set.",
+  "say": "If the controller goes silent, the brake lets go after five seconds. A fork starts a new life, apart from its original. And the controller never hands out more than the budget you set."
+ },
+ {
+  "id": "12-end",
+  "text": "Headroom. Machines that grow before they break.",
+  "say": "Headroom. Machines that grow before they break."
+ }
+]

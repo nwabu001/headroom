@@ -1,5 +1,5 @@
 name: ci
-on: { push: {}, workflow_dispatch: {} }
+on: { push: { branches-ignore: [video] }, workflow_dispatch: {} }
 permissions: { contents: read }
 concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 env: { CARGO_TERM_COLOR: never }
