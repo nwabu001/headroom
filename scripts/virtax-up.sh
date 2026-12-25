@@ -4,13 +4,16 @@
 #   scripts/virtax-up.sh && source .virtax/env
 set -euo pipefail
 VERSION=${VIRTAX_VERSION:-0.1.21}
-POOL_SIZE=${POOL_SIZE:-20GiB}
+POOL_SIZE=${POOL_SIZE:-8GiB}
 base=https://storage.googleapis.com/virtax-releases
 dir=$PWD/.virtax
 die() { echo "virtax-up: $*" >&2; exit 1; }
 [ -e /dev/kvm ] || die "/dev/kvm is missing"
 sudo -n true || die "needs passwordless sudo"
 [ "$(printf '%s\n' 6.17 "$(uname -r)" | sort -V | head -n1)" = 6.17 ] || die "kernel $(uname -r) is older than 6.17"
+# A worker keeps 20 GiB of its host's disk free. Under that, machines' writes wait, and a machine hangs as it boots.
+free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+[ "$free" -ge $(( ${POOL_SIZE%GiB} + 24 )) ] || die "only $free GiB free on /: virtax needs 20 GiB beside the $POOL_SIZE pool"
 umask 077; mkdir -p "$dir/bin"; cd "$dir"
 for f in virtax-install-linux-x86_64 vx-linux-x86_64.tar.gz SHA256SUMS; do
   curl -fsSL --retry 3 -o "$f" "$base/releases/$VERSION/$f" &

@@ -10,6 +10,9 @@
 /// How long the brake outlives the last answer of the controller.
 pub const LEASE_MS: u64 = 5_000;
 
+/// The workload may always have this much, however odd the readings are.
+const LEAST_MIB: u64 = 32;
+
 /// What the agent knows when it places the brake.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Seen {
@@ -38,8 +41,15 @@ pub fn place(seen: Seen) -> Option<u64> {
         return None;
     }
     let kept = seen.outside_mib + cushion(seen.total_mib);
-    // Never below a quarter of the memory: an odd reading must not stall the machine.
-    Some(seen.total_mib.saturating_sub(kept).max(seen.total_mib / 4))
+    Some(seen.total_mib.saturating_sub(kept).max(LEAST_MIB))
+}
+
+/// Whether the brake holds back a need, and not just the page cache. The kernel counts both: a program that only reads
+/// a large file meets the brake as well, and loses nothing but cache. `held_mib` is what the workload has that cannot
+/// be reclaimed.
+#[must_use]
+pub fn bites(brake_mib: Option<u64>, held_mib: u64) -> bool {
+    brake_mib.is_some_and(|brake| held_mib + brake / 8 >= brake)
 }
 
 #[cfg(test)]
@@ -70,7 +80,14 @@ mod tests {
     }
 
     #[test]
-    fn an_odd_reading_never_stalls_the_machine() {
-        assert_eq!(place(Seen { outside_mib: 5000, ..SEEN }), Some(256));
+    fn an_odd_reading_leaves_the_workload_something() {
+        assert_eq!(place(Seen { outside_mib: 5000, ..SEEN }), Some(LEAST_MIB));
+    }
+
+    #[test]
+    fn it_bites_on_a_need_and_not_on_the_page_cache() {
+        assert!(bites(Some(800), 790));
+        assert!(!bites(Some(800), 300));
+        assert!(!bites(None, 5000));
     }
 }

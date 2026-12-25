@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package headroom;
+
+// What the agent inside a machine answers. The controller reaches it through the worker it runs beside
+// (virtax.cluster.Hosted/Call), a person through the control API (vx machine call): it opens no network port.
+service Agent {
+  // One exchange: what the controller has decided, and what the agent sees. The controller asks again at once, and
+  // the agent answers when something needs it, or after wait_ms.
+  rpc Exchange(Orders) returns (Seen);
+}
+
+message Orders {
+  // Answer at the latest after this long; at once when zero.
+  uint32 wait_ms = 1;
+  // The machine may still be given more memory. When not, the agent lets go of the brake.
+  bool can_grow = 2;
+  // Live within this much for a while, to show that the rest can be taken; none when zero.
+  uint64 try_mib = 3;
+  // A caller that only looks: it neither renews the brake's lease nor changes a trial.
+  bool only_looks = 4;
+}
+
+enum Trial {
+  TRIAL_NONE = 0;
+  TRIAL_RUNNING = 1;
+  TRIAL_HELD = 2;
+  TRIAL_FAILED = 3;
+}
+
+message Seen {
+  uint64 total_mib = 1;
+  uint64 needs_mib = 2;
+  // Where the brake is; none when it is let go.
+  optional uint64 brake_mib = 3;
+  // How often the brake held the workload back since the agent started.
+  uint64 braked = 4;
+  // How many processes the kernel killed for want of memory since the agent started.
+  uint64 killed = 5;
+  uint32 cpus = 6;
+  // Since the agent started, in microseconds: processors busy, and threads waiting for one.
+  uint64 busy_us = 7;
+  uint64 waiting_us = 8;
+  // The agent's own clock, in microseconds, so that rates need no agreement on time.
+  uint64 at_us = 9;
+  Trial trial = 10;
+  uint64 trial_mib = 11;
+  // Raised each time the machine starts from a point or wakes: what was known of it before is of another life.
+  uint32 life = 12;
+}
