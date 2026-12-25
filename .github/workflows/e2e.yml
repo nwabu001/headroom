@@ -1,0 +1,33 @@
+# Real virtax on GitHub-hosted runners (nested KVM): one fresh single-node cluster for each scenario.
+name: e2e
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: The scenarios, as a JSON list of [script, brake]
+        default: '[["burst.sh alone",true],["burst.sh roomy",true],["burst.sh roomy",false],["burst.sh contended",true],["burst.sh contended",false],["life.sh shrink",true],["life.sh cpus",true],["life.sh fork",true],["life.sh silent",true]]'
+permissions: { contents: read, actions: read }
+concurrency: { group: "e2e-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  scenario:
+    name: ${{ matrix.run[0] }}${{ matrix.run[1] && ' ' || ' (no brake)' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix: { run: "${{ fromJSON(inputs.runs) }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          run=$(gh run list -R $GITHUB_REPOSITORY -w ci -s success -L1 --json databaseId -q '.[0].databaseId')
+          gh run download "$run" -R $GITHUB_REPOSITORY -n programs -D programs; chmod +x programs/*; ls -l programs
+      - run: uname -r; nproc; free -m; bash scripts/runner-room.sh; bash scripts/virtax-up.sh 2>&1 | tail -4
+      - run: bash scripts/headroom-up.sh programs 'budget = "3G", shrink_after = 5, brake = ${{ matrix.run[1] }}' 2>&1 | tail -25
+      - env: { BRAKE: "${{ matrix.run[1] }}" }
+        run: timeout 240 bash e2e/${{ matrix.run[0] }}
+      - if: failure()
+        run: |
+          sudo tail -40 /var/lib/virtax/services/host/headroom/log || true
+          sudo journalctl --no-pager -u virtax-worker | grep -E 'WARN|ERROR|service' | cut -c1-300 | tail -25
