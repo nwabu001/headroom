@@ -174,11 +174,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = UnixListener::bind(&socket)?;
     go_first();
     let service = Service { watch: Arc::default(), urgent: Arc::default(), started: Instant::now() };
-    let machine = Here {
-        workload: workload()?,
-        base_mib: kernel::started_with(Path::new(FIRMWARE))?,
-        given: Cell::default(),
-    };
+    let machine =
+        Here { workload: workload()?, base_mib: kernel::started_with(Path::new(FIRMWARE))?, given: Cell::default() };
     tokio::spawn(service.clone().run(machine));
     println!("headroom: the agent listens on {socket}");
     tonic::transport::Server::builder()

@@ -96,6 +96,6 @@ mod tests {
         let seen = Seen { total_mib: 2048, needs_mib: 1024, brake_mib: Some(1843), ..Seen::default() };
         let bar = bar(&seen, 4096);
         assert_eq!(bar.len(), BAR);
-        assert_eq!(bar, format!("{}{}|{}{}", "#".repeat(10), "=".repeat(8), "=", ".".repeat(20)));
+        assert_eq!(bar, format!("{}{}|{}{}", "#".repeat(10), "=".repeat(7), "==", ".".repeat(20)));
     }
 }

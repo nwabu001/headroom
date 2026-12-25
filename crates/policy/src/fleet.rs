@@ -141,7 +141,8 @@ impl Fleet {
             member.size.memory_mib = report.total_mib;
         }
 
-        let tuning = Tuning { shrink_after_ms: if member.called { 0 } else { self.tuning.shrink_after_ms }, ..self.tuning };
+        let tuning =
+            Tuning { shrink_after_ms: if member.called { 0 } else { self.tuning.shrink_after_ms }, ..self.tuning };
         let cpus = member.sizer.cpus(now, report, &member.bounds, &self.tuning);
         let mut size = Size { memory_mib: member.size.memory_mib, cpus };
         let mut try_mib = member.trying;

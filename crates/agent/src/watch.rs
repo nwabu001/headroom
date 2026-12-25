@@ -128,12 +128,8 @@ impl Watch {
         let lasts_us = self.trial_us();
         match &mut self.trying {
             None if self.orders.try_mib > 0 => {
-                self.trying = Some(Trying {
-                    mib: self.orders.try_mib,
-                    since_us: now_us,
-                    refaults,
-                    state: Trial::Running,
-                });
+                self.trying =
+                    Some(Trying { mib: self.orders.try_mib, since_us: now_us, refaults, state: Trial::Running });
             }
             Some(trying) if trying.state == Trial::Running => {
                 if braked || refaults.saturating_sub(trying.refaults) > MISSED_PAGES {

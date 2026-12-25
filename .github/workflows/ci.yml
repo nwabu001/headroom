@@ -12,15 +12,12 @@ jobs:
         with: { persist-credentials: false }
       - run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt && rustup default stable
       - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget", key: "test-${{ hashFiles('**/Cargo.toml') }}", restore-keys: test- }
-      - run: cargo fmt && git diff > fmt.patch; cp Cargo.lock lock.txt 2>/dev/null || true
-      - run: cargo generate-lockfile
-      - uses: actions/upload-artifact@v4
-        with: { name: tidy, path: "fmt.patch\nCargo.lock" }
+        with: { path: "~/.cargo/registry\ntarget", key: "test-${{ hashFiles('Cargo.lock') }}", restore-keys: test- }
+      - run: cargo fmt --check
       - if: always()
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - if: always()
-        run: cargo test --workspace --no-fail-fast
+        run: cargo test --locked --workspace --no-fail-fast
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -29,8 +26,8 @@ jobs:
         with: { persist-credentials: false }
       - run: sudo apt-get install -y -q musl-tools >/dev/null; rustup toolchain install stable --profile minimal -t x86_64-unknown-linux-musl && rustup default stable
       - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget", key: "build-${{ hashFiles('**/Cargo.toml') }}", restore-keys: build- }
-      - run: cargo build --release --target x86_64-unknown-linux-musl --workspace
+        with: { path: "~/.cargo/registry\ntarget", key: "build-${{ hashFiles('Cargo.lock') }}", restore-keys: build- }
+      - run: cargo build --locked --release --target x86_64-unknown-linux-musl --workspace
       - run: cd target/x86_64-unknown-linux-musl/release && file headroom-agent headroom-controller headroom && ls -lh headroom-agent headroom-controller headroom
       - uses: actions/upload-artifact@v4
         with:

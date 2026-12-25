@@ -136,8 +136,12 @@ impl Controller {
         let join = |seen: &Seen| {
             let size = Size { memory_mib: seen.total_mib, cpus: seen.cpus };
             lock(&self.fleet).join(id, bounds, owner.weight.unwrap_or(1), size);
-            log("follows", id, json!({ "name": machine.name, "life": seen.life, "mib": seen.total_mib,
-                "min": bounds.min_mib, "max": bounds.max_mib, "max_cpus": bounds.max_cpus }));
+            log(
+                "follows",
+                id,
+                json!({ "name": machine.name, "life": seen.life, "mib": seen.total_mib,
+                "min": bounds.min_mib, "max": bounds.max_mib, "max_cpus": bounds.max_cpus }),
+            );
         };
         join(&before);
 
@@ -167,7 +171,11 @@ impl Controller {
                 log("killed", id, json!({ "processes": seen.killed - before.killed, "mib": seen.total_mib }));
             }
             if decision.try_mib != orders.try_mib && decision.try_mib > 0 {
-                log("tries", id, json!({ "mib": decision.try_mib, "of": seen.total_mib, "for_others": decision.hurried }));
+                log(
+                    "tries",
+                    id,
+                    json!({ "mib": decision.try_mib, "of": seen.total_mib, "for_others": decision.hurried }),
+                );
             }
             if let Some(size) = decision.resize {
                 self.resize(machine, &seen, size, seen.braked > before.braked);
@@ -182,8 +190,12 @@ impl Controller {
     /// Asks virtax, beside the exchanges: the agent's brake lives by them, and a slow answer must not end it.
     fn resize(self: &Arc<Self>, machine: &Machine, seen: &Seen, to: Size, braked: bool) {
         let id = machine.id.to_string();
-        log("resizes", &id, json!({ "mib": [seen.total_mib, to.memory_mib], "cpus": [seen.cpus, to.cpus],
-            "needs": seen.needs_mib, "braked": braked }));
+        log(
+            "resizes",
+            &id,
+            json!({ "mib": [seen.total_mib, to.memory_mib], "cpus": [seen.cpus, to.cpus],
+            "needs": seen.needs_mib, "braked": braked }),
+        );
         let mut resize = self.client.machine(&machine.id).resize().memory(Bytes::mib(to.memory_mib));
         if to.cpus != seen.cpus {
             resize = resize.cpus(to.cpus);
