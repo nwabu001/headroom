@@ -117,7 +117,15 @@ impl Watch {
         Ok(counts || (self.seen.trial != trial_before && self.seen.trial != Trial::Running as i32))
     }
 
+    fn trial_us(&self) -> u64 {
+        match self.orders.try_ms {
+            0 => TRIAL_US,
+            ms => u64::from(ms) * 1000,
+        }
+    }
+
     fn judge(&mut self, now_us: u64, braked: bool, refaults: u64) {
+        let lasts_us = self.trial_us();
         match &mut self.trying {
             None if self.orders.try_mib > 0 => {
                 self.trying = Some(Trying {
@@ -130,7 +138,7 @@ impl Watch {
             Some(trying) if trying.state == Trial::Running => {
                 if braked || refaults.saturating_sub(trying.refaults) > MISSED_PAGES {
                     trying.state = Trial::Failed;
-                } else if now_us.saturating_sub(trying.since_us) >= TRIAL_US {
+                } else if now_us.saturating_sub(trying.since_us) >= lasts_us {
                     trying.state = Trial::Held;
                 }
             }

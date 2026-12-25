@@ -19,6 +19,8 @@ message Orders {
   uint64 try_mib = 3;
   // A caller that only looks: it neither renews the brake's lease nor changes a trial.
   bool only_looks = 4;
+  // How long a trial has to go well; the agent's own five seconds when zero.
+  uint32 try_ms = 5;
 }
 
 enum Trial {

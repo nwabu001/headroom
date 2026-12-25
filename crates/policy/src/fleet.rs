@@ -29,6 +29,8 @@ pub struct Decision {
     pub can_grow: bool,
     /// For its agent: live within this much; none when zero.
     pub try_mib: u64,
+    /// Others wait for what it can spare: a short trial will do.
+    pub hurried: bool,
     /// For virtax: resize it now.
     pub resize: Option<Size>,
 }
@@ -187,6 +189,7 @@ impl Fleet {
         Decision {
             can_grow: member.resizing.is_some() || (size.memory_mib < most && !waited_out),
             try_mib,
+            hurried: member.called,
             resize: (size.memory_mib != was.memory_mib || cpus != report.cpus && cpus != was.cpus).then_some(size),
         }
     }

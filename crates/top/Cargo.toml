@@ -1,0 +1,21 @@
+[package]
+name = "headroom-top"
+description = "Shows what Headroom sees and does, through the control API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "headroom"
+path = "src/main.rs"
+
+[dependencies]
+headroom-proto = { path = "../proto" }
+prost = "0.14"
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+tokio-stream = "0.1"
+virtax = "=0.1.21"
+
+[lints]
+workspace = true
