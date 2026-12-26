@@ -54,7 +54,7 @@ full)
   timeline arrives "$M"; timeline neighbour "$N" 6 ;;
 lost)
   M=$(machine stays 2G '{"max":"2G"}' 512M $A); made "$M"; N=$(machine other 2G '{"max":"2G"}' 512M $B); made "$N"; within 20 followed_on $A "$M"; within 20 followed_on $B "$N"
-  was=$(follows $A "$M"); on_worker $A sudo pkill -KILL -f headroom-controller; begins "$M" 700
+  was=$(follows $A "$M"); on_worker $A sudo pkill -KILL -x headroom-contro; begins "$M" 700
   again() { [ "$(follows $A "$M")" -gt "$was" ]; }
   check "the controller comes back and finds it" within 30 again; check "a burst begun without a controller survives" [ "$(ended "$M")" = 0 ]
   inside "$M" "rm /b/x"; burst "$M" 1000; check "a burst with it survives" [ $? = 0 ]; check "it follows nothing of $B" [ "$(follows $A "$N")" = 0 ]; timeline stays "$M" ;;

@@ -28,6 +28,9 @@ jobs:
       fail-fast: false
       matrix: { case: [apart, moves, mid, full, lost] }
     steps:
+      # A machine in a worker in a runner is three levels deep. On AMD hosts it takes minutes to boot: run the job again then.
+      - name: an Intel host
+        run: lscpu | grep 'Model name'; grep -q GenuineIntel /proc/cpuinfo || { echo "::error::not an Intel host, run this job again"; exit 1; }
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
