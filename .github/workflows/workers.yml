@@ -21,24 +21,42 @@ jobs:
         with: { name: programs, path: programs }
   scenario:
     needs: build
-    name: ${{ matrix.case }}
+    name: ${{ matrix.case }} ${{ matrix.copy }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { case: [apart, moves, mid, full, lost] }
+      matrix: { case: [apart, moves, mid, full, lost], copy: [1, 2, 3, 4] }
     steps:
-      # A machine in a worker in a runner is three levels deep. On AMD hosts it takes minutes to boot: run the job again then.
+      # A machine in a worker in a runner is three levels deep. On AMD hosts it takes minutes to boot, so only the copies
+      # that land on an Intel host run. The job "every" sees to it that each scenario did.
       - name: an Intel host
-        run: lscpu | grep 'Model name'; grep -q GenuineIntel /proc/cpuinfo || { echo "::error::not an Intel host, run this job again"; exit 1; }
-      - uses: actions/checkout@v4
+        id: host
+        run: lscpu | grep 'Model name'; if grep -q GenuineIntel /proc/cpuinfo; then echo fit=yes; else echo fit=no; fi | tee -a "$GITHUB_OUTPUT"
+      - if: steps.host.outputs.fit == 'yes'
+        uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: actions/download-artifact@v4
+      - if: steps.host.outputs.fit == 'yes'
+        uses: actions/download-artifact@v4
         with: { name: programs, path: programs }
-      - run: chmod +x programs/*; uname -r; nproc; free -m; lscpu | grep Model; bash scripts/runner-room.sh; bash scripts/workers-up.sh
-      - run: bash scripts/headroom-up.sh programs 'budget = "2G", shrink_after = 5' 2>&1 | tail -30
-      - run: timeout 720 bash e2e/workers.sh ${{ matrix.case }}
+      - if: steps.host.outputs.fit == 'yes'
+        run: chmod +x programs/*; uname -r; nproc; free -m; bash scripts/runner-room.sh; bash scripts/workers-up.sh
+      - if: steps.host.outputs.fit == 'yes'
+        run: bash scripts/headroom-up.sh programs 'budget = "2G", shrink_after = 5' 2>&1 | tail -30
+      - if: steps.host.outputs.fit == 'yes'
+        run: timeout 720 bash e2e/workers.sh ${{ matrix.case }}; echo ${{ matrix.case }} > passed
+      - if: steps.host.outputs.fit == 'yes'
+        uses: actions/upload-artifact@v4
+        with: { name: "passed-${{ matrix.case }}-${{ matrix.copy }}", path: passed }
       - if: failure() && hashFiles('.virtax/env') != ''
         run: |
           sudo tail -n 15 .virtax/vms/*.console || true
           for w in 10 11; do echo "== $w"; ssh ubuntu@192.168.77.$w 'uname -r; free -m; sudo tail -30 /var/lib/virtax/services/host/headroom/log; sudo journalctl --no-pager -u virtax-worker -u virtax-storage | grep -E "WARN|ERROR|error|service" | cut -c1-300 | tail -25'; done
+  every:
+    needs: scenario
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: passed-*, path: passed }
+      - run: cat passed/*/passed | sort | uniq -c; for case in apart moves mid full lost; do ls passed/ | grep -q "^passed-$case-" || { echo "::error::$case ran on no Intel host, run it again"; exit 1; }; done
