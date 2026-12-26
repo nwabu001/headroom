@@ -3,7 +3,7 @@
 # host, each worker in a virtual machine with a kernel of its own, and both keep their disks on one NVMe/TCP target here.
 #   scripts/workers-up.sh && source .virtax/env
 set -euo pipefail
-VERSION=${VIRTAX_VERSION:-0.1.21} WORKER_MEMORY=${WORKER_MEMORY:-6G} WORKER_CPUS=${WORKER_CPUS:-4}
+VERSION=${VIRTAX_VERSION:-0.1.21} WORKER_MEMORY=${WORKER_MEMORY:-5G} WORKER_CPUS=${WORKER_CPUS:-4}
 base=https://storage.googleapis.com/virtax-releases
 image=https://cloud-images.ubuntu.com/releases/resolute/release/ubuntu-26.04-server-cloudimg-amd64.img
 dir=$PWD/.virtax here=192.168.77.1 names=(worker-0 worker-1)
@@ -42,6 +42,8 @@ sudo sh -ec "mkdir $N/subsystems/$Q; echo 1 > $N/subsystems/$Q/attr_allow_any_ho
   mkdir $N/ports/1; cd $N/ports/1; echo ipv4 > addr_adrfam; echo tcp > addr_trtype; echo $here > addr_traddr; echo 4420 > addr_trsvcid; ln -s $N/subsystems/$Q subsystems/$Q"
 
 step "the workers"
+# All their memory at once and in huge pages: a page that a machine in a worker touches first then costs one fault, not two.
+echo always | sudo tee /sys/kernel/mm/transparent_hugepage/enabled /sys/kernel/mm/transparent_hugepage/defrag >/dev/null
 mkdir -p ~/.ssh; [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
 grep -qxFf ~/.ssh/id_ed25519.pub ~/.ssh/authorized_keys 2>/dev/null || cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
 chmod go-w ~; sudo systemctl start ssh
@@ -53,7 +55,7 @@ for name in "${names[@]}"; do
   printf 'version: 2\nethernets:\n  eth0:\n    match: {macaddress: "%s"}\n    set-name: eth0\n    addresses: [%s/24]\n    routes: [{to: default, via: %s}]\n    nameservers: {addresses: [1.1.1.1, 8.8.8.8]}\n' $mac $at $here > "vms/$name.net"
   cloud-localds -N "vms/$name.net" "vms/$name.seed" "vms/$name.user"
   sudo ip tuntap add "tap$i" mode tap user "$USER"; sudo ip link set "tap$i" master workers up
-  sudo qemu-system-x86_64 -name "$name" -machine q35,accel=kvm -cpu host -smp "$WORKER_CPUS" -m "$WORKER_MEMORY" -display none -daemonize \
+  sudo qemu-system-x86_64 -name "$name" -machine q35,accel=kvm,memory-backend=ram -object "memory-backend-ram,id=ram,size=$WORKER_MEMORY,prealloc=on,prealloc-threads=4" -cpu host -smp "$WORKER_CPUS" -m "$WORKER_MEMORY" -display none -daemonize \
     -serial "file:$dir/vms/$name.console" -drive "file=vms/$name.qcow2,if=virtio,cache=unsafe" -drive "file=vms/$name.seed,if=virtio,format=raw" \
     -netdev "tap,id=n,ifname=tap$i,script=no,downscript=no,vhost=on" -device "virtio-net-pci,netdev=n,mac=$mac"
   i=$((i + 1))
