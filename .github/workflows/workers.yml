@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "workers-${{ github.ref }}", cancel-in-progress: true }
+defaults: { run: { shell: bash } }  # with pipefail
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -36,5 +37,5 @@ jobs:
       - run: timeout 720 bash e2e/workers.sh ${{ matrix.case }}
       - if: failure()
         run: |
-          tail -n 15 .virtax/vms/*.console || true
+          sudo tail -n 15 .virtax/vms/*.console || true
           for w in 10 11; do echo "== $w"; ssh ubuntu@192.168.77.$w 'uname -r; free -m; sudo tail -30 /var/lib/virtax/services/host/headroom/log; sudo journalctl --no-pager -u virtax-worker -u virtax-storage | grep -E "WARN|ERROR|error|service" | cut -c1-300 | tail -25'; done

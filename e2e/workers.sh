@@ -7,6 +7,7 @@
 #   lost     a controller restarts, and finds its machines and its worker again
 source "$(dirname "$0")/lib.sh"; network workers
 A=worker-0 B=worker-1
+made() { [ -n "$1" ] || { say "FAIL  a machine could not be made"; exit 1; }; }
 move() { vx machine move "$1" --to "$2" --wait --json >/dev/null 2>&1; }
 on() { vx machine get "$1" --json | jq -r .on; }
 followed_on() { on_worker "$1" sudo grep '"follows"' $LOG | grep -q "$2"; }
@@ -16,14 +17,14 @@ burst() { inside "$1" "${FILL}$2" >/dev/null 2>&1; }
 timeline() { say "-- $1"; for w in $A $B; do on_worker $w sudo cat $LOG | jq -c --arg m "$2" --arg w $w 'select(.machine==$m)|{w:$w}+del(.machine)'; done | jq -sc 'sort_by(.at_ms)[]' | tail -${3:-24}; }
 case $1 in
 apart)
-  M=$(machine left 2G '{"max":"2G"}' 512M $A); N=$(machine right 2G '{"max":"2G"}' 512M $B)
+  M=$(machine left 2G '{"max":"2G"}' 512M $A); made "$M"; N=$(machine right 2G '{"max":"2G"}' 512M $B); made "$N"
   check "each is followed on its own worker" within 20 followed_on $A "$M"; check "and the other too" within 20 followed_on $B "$N"
   burst "$M" 1000 & one=$!; burst "$N" 1000 & two=$!
   wait $one; check "the burst on $A survives" [ $? = 0 ]; wait $two; check "the burst on $B survives" [ $? = 0 ]
   check "nobody follows another worker's machine" [ "$(follows $A "$N")$(follows $B "$M")" = 00 ]
   timeline left "$M" 8; timeline right "$N" 8 ;;
 moves)
-  M=$(machine goes 2G '{"max":"2G"}' 512M $A); check "it is followed on $A" within 20 followed_on $A "$M"
+  M=$(machine goes 2G '{"max":"2G"}' 512M $A); made "$M"; check "it is followed on $A" within 20 followed_on $A "$M"
   burst "$M" 500; was=$(mib "$M")
   t=$(now); check "it moves" move "$M" $B; say "moved in $(( $(now) - t )) ms"; check "it is on $B" [ "$(on "$M")" = $B ]
   check "it is followed on $B" within 15 followed_on $B "$M"; check "it kept its size" at_least mib "$M" "$was"
@@ -35,7 +36,7 @@ mid)
   survived=0 tries=${TRIES:-5}
   for try in $(seq "$tries"); do
     from=$A to=$B; [ $((try % 2)) = 0 ] && from=$B to=$A
-    M=$(machine "mid$try" 2G '{"max":"2G"}' 512M $from); within 20 followed_on $from "$M"
+    M=$(machine "mid$try" 2G '{"max":"2G"}' 512M $from); made "$M"; within 20 followed_on $from "$M"
     burst "$M" 1000 & writes=$!; sleep "0.$((try * 2 % 10))"
     t=$(now); move "$M" $to; moved=$? t=$(( $(now) - t )); wait $writes; code=$?
     say "try $try: write exit $code, move exit $moved in $t ms, on $(on "$M"), $(mib "$M") MiB, $(killed "$M") killed"
@@ -43,13 +44,13 @@ mid)
   done
   say "RESULT mid-move: $survived of $tries survived"; check "every burst survives its move" [ $survived = "$tries" ] ;;
 full)
-  N=$(machine neighbour 2G '{"max":"2G"}' 512M $B); within 20 followed_on $B "$N"; vx machine resize "$N" --memory 1920M >/dev/null; sleep 2
-  M=$(machine arrives 2G '{"max":"2G"}' 512M $A); check "it is followed on $A" within 20 followed_on $A "$M"
+  N=$(machine neighbour 2G '{"max":"2G"}' 512M $B); made "$N"; within 20 followed_on $B "$N"; vx machine resize "$N" --memory 1920M >/dev/null; sleep 2
+  M=$(machine arrives 2G '{"max":"2G"}' 512M $A); made "$M"; check "it is followed on $A" within 20 followed_on $A "$M"
   check "it moves to the full worker" move "$M" $B; check "it is followed there" within 15 followed_on $B "$M"
   burst "$M" 1000; check "a burst there survives" [ $? = 0 ]; check "the neighbour gave memory back" at_most mib "$N" 1408
   timeline arrives "$M"; timeline neighbour "$N" 6 ;;
 lost)
-  M=$(machine stays 2G '{"max":"2G"}' 512M $A); N=$(machine other 2G '{"max":"2G"}' 512M $B); within 20 followed_on $A "$M"; within 20 followed_on $B "$N"
+  M=$(machine stays 2G '{"max":"2G"}' 512M $A); made "$M"; N=$(machine other 2G '{"max":"2G"}' 512M $B); made "$N"; within 20 followed_on $A "$M"; within 20 followed_on $B "$N"
   was=$(follows $A "$M"); on_worker $A sudo pkill -KILL -f headroom-controller; burst "$M" 1000 & writes=$!
   again() { [ "$(follows $A "$M")" -gt "$was" ]; }
   check "the controller comes back and finds it" within 30 again; wait $writes; say "a burst begun without a controller: exit $?"

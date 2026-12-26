@@ -15,7 +15,7 @@ machine() {
   [ "${3:-}" = none ] || service=(--service headroom --config "headroom=${3:-null}")
   [ -z "${5:-}" ] || service+=(--on "$5")
   vx machine create "$disk" --name "$1" --cpus 1 --memory "${4:-512M}" --most-cpus 2 --most-memory "$2" --net "eth0=$NET" \
-    "${service[@]}" --wait --json -- sleep 1000000 2>/dev/null | jq -r .id
+    "${service[@]}" --wait --json -- sleep 1000000 2> >(tail -n 2 >&2) | jq -r .id
 }
 inside() { local m=$1; shift; vx machine exec "$m" --no-terminal -- sh -c "$*"; }
 mib() { echo $(( $(vx machine get "$1" --json | jq .shape.memory) >> 20 )); }

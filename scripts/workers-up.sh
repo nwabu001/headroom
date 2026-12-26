@@ -33,8 +33,9 @@ sudo sysctl -qw net.ipv4.ip_forward=1
 sudo iptables -t nat -A POSTROUTING -s 192.168.77.0/24 ! -d 192.168.77.0/24 -o "$out" -j MASQUERADE
 sudo iptables -I FORWARD -i workers -j ACCEPT; sudo iptables -I FORWARD -o workers -j ACCEPT
 
+# virtax hands a pool out in pieces of 64 GiB, one to a worker at a time. The file is sparse.
 step "one namespace for both workers"
-truncate -s 24G pool.img; N=/sys/kernel/config/nvmet; Q=nqn.2026-12.headroom:pool
+truncate -s 256G pool.img; N=/sys/kernel/config/nvmet; Q=nqn.2026-12.headroom:pool
 sudo mount -t configfs none /sys/kernel/config 2>/dev/null || true
 sudo sh -ec "mkdir $N/subsystems/$Q; echo 1 > $N/subsystems/$Q/attr_allow_any_host; mkdir $N/subsystems/$Q/namespaces/1; cd $N/subsystems/$Q/namespaces/1
   echo $dir/pool.img > device_path; echo 00000000-0000-4000-8000-0000000000aa > device_nguid; echo 1 > buffered_io; echo 1 > enable
