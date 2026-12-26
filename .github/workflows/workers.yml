@@ -38,7 +38,7 @@ jobs:
       - run: chmod +x programs/*; uname -r; nproc; free -m; lscpu | grep Model; bash scripts/runner-room.sh; bash scripts/workers-up.sh
       - run: bash scripts/headroom-up.sh programs 'budget = "2G", shrink_after = 5' 2>&1 | tail -30
       - run: timeout 720 bash e2e/workers.sh ${{ matrix.case }}
-      - if: failure()
+      - if: failure() && hashFiles('.virtax/env') != ''
         run: |
           sudo tail -n 15 .virtax/vms/*.console || true
           for w in 10 11; do echo "== $w"; ssh ubuntu@192.168.77.$w 'uname -r; free -m; sudo tail -30 /var/lib/virtax/services/host/headroom/log; sudo journalctl --no-pager -u virtax-worker -u virtax-storage | grep -E "WARN|ERROR|error|service" | cut -c1-300 | tail -25'; done

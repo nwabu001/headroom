@@ -13,8 +13,8 @@ on() { vx machine get "$1" --json | jq -r .on; }
 followed_on() { on_worker "$1" sudo grep '"follows"' $LOG | grep -q "$2"; }
 follows() { on_worker "$1" sudo cat $LOG | grep '"follows"' | grep -c "$2"; }
 killed() { inside "$1" 'dmesg | grep -c "Killed process"'; }
-# begins MACHINE MIB: a burst that lives in the machine alone, as a move ends every session of vx. ended waits for its exit code.
-begins() { inside "$1" "rm -f /code; setsid sh -c '{ ${FILL}$2; echo \$? > /code; } >/dev/null 2>&1' >/dev/null 2>&1 &"; }
+# begins MACHINE MIB [THEN]: a burst that lives in the machine alone, as a move ends every session of vx. ended waits for its exit code.
+begins() { inside "$1" "rm -f /code; setsid sh -c '{ ${FILL}$2; echo \$? > /code; ${3:-:}; } >/dev/null 2>&1' >/dev/null 2>&1 &"; }
 ended() { local code; for _ in $(seq 300); do code=$(inside "$1" 'cat /code 2>/dev/null' 2>/dev/null); [ -n "$code" ] && { echo "$code"; return; }; sleep 1; done; echo none; }
 burst() { inside "$1" "${FILL}$2" >/dev/null 2>&1; }
 timeline() { say "-- $1"; for w in $A $B; do on_worker $w sudo cat $LOG | jq -c --arg m "$2" --arg w $w 'select(.machine==$m)|{w:$w}+del(.machine)'; done | jq -sc 'sort_by(.at_ms)[]' | tail -${3:-24}; }
@@ -29,13 +29,15 @@ apart)
   timeline left "$M" 8; timeline right "$N" 8 ;;
 moves)
   M=$(machine goes 2G '{"max":"2G"}' 512M $A); made "$M"; check "it is followed on $A" within 20 followed_on $A "$M"
-  burst "$M" 500; was=$(mib "$M")
+  # One program holds 500 MiB through the move, and writes 600 more when told to.
+  begins "$M" 500 'until [ -e /go ]; do sleep 1; done; rm /code; dd if=/dev/zero of=/b/y bs=1M count=600; echo $? > /code; until [ -e /end ]; do sleep 1; done'
+  check "it holds 500 MiB" [ "$(ended "$M")" = 0 ]; check "and grew for it" at_least mib "$M" 640; was=$(mib "$M")
   t=$(now); check "it moves" move "$M" $B; say "moved in $(( $(now) - t )) ms"; check "it is on $B" [ "$(on "$M")" = $B ]
   check "it is followed on $B" within 15 followed_on $B "$M"; check "it kept its size" at_least mib "$M" "$was"
-  inside "$M" 'dd if=/dev/zero of=/b/y bs=1M count=600' >/dev/null 2>&1; check "a burst there survives" [ $? = 0 ]; check "it grew there" at_least mib "$M" 1280
+  inside "$M" 'touch /go; sleep 2'; check "a burst there survives" [ "$(ended "$M")" = 0 ]; check "it grew there" at_least mib "$M" 1280
   check "nothing was killed" [ "$(killed "$M")" = 0 ]
-  check "and back" move "$M" $A; inside "$M" 'rm /b/x /b/y'
-  check "$A follows it again and takes the memory back" within 60 at_most mib "$M" 640; timeline goes "$M" ;;
+  check "and back, with 1100 MiB in use" move "$M" $A; check "it is on $A" [ "$(on "$M")" = $A ]; check "it kept what it needs" at_least mib "$M" 1280
+  inside "$M" 'touch /end'; check "$A takes the memory back once it is free" within 60 at_most mib "$M" 640; timeline goes "$M" ;;
 mid)
   survived=0 tries=${TRIES:-5}
   for try in $(seq "$tries"); do
