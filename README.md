@@ -16,8 +16,8 @@ memory first has to come back from an idle neighbour.
 | Headroom, all memory held by an idle neighbour, resizes only (`brake = false`) | 1 of 10 |
 | **Headroom, all memory held by an idle neighbour** | **10 of 10** |
 
-Two full runs gave the same counts, the second after a fix to how the agent reads memory, on virtax 0.1.21 on GitHub's runners (nested KVM). With memory free on the worker the
-brake makes no difference: resizes land in time. On a full worker it is what keeps the program alive.
+Three full runs gave the same counts, with fixes to Headroom between them, on virtax 0.1.21 on GitHub's runners (nested
+KVM). With memory free on the worker the brake makes no difference: resizes land in time. On a full worker it is what keeps the program alive.
 
 The wait costs time. On the same host, a burst on a full worker took 7.7 and 8.1 s (medians of 5, two hosts), against 6.4
 and 6.8 s in a machine that had 3 GiB from the start: about 20% longer.
@@ -38,6 +38,8 @@ The one survivor without the brake was the first burst each time. Until the cont
   at once. The budget is never exceeded, and memory a neighbour is using is never taken.
 - **Lets go when it should.** A brake nobody releases is worse than none. It goes when the machine cannot grow, when
   nobody has given memory for 15 s, and when the controller has been silent for 5 s.
+- **Moves with the machine.** Each worker has its own controller and budget. When virtax moves a machine to another
+  worker, the controller there takes over within about a second, and the brake's lease covers the time between.
 - **Knows a fork from its original.** A machine made from a point, or one that wakes, starts a new life: nothing decided
   for the original is applied to it.
 
@@ -115,14 +117,31 @@ bash e2e/life.sh shrink                # and cpus, fork, silent
 
 The [e2e workflow](.github/workflows/e2e.yml) runs each scenario on a fresh single-node virtax.
 
+### Two workers
+
+[`scripts/workers-up.sh`](scripts/workers-up.sh) makes a virtax with two workers on one host: each worker is a virtual
+machine with its own kernel, and both keep their disks on one NVMe/TCP target. The
+[workers workflow](.github/workflows/workers.yml) runs [`e2e/workers.sh`](e2e/workers.sh) on it:
+
+| Scenario | Result |
+|---|---|
+| `mid`: a machine moves to the other worker while a program in it writes 1,000 MiB | 10 of 10 survived, nothing killed |
+| `moves`: there and back, growing on the way with up to 1,100 MiB in use, then shrinking | passed |
+| `full`: a move to a worker whose budget an idle neighbour holds, then a burst | passed |
+| `apart`: a burst on each worker at once, each sized by its own controller only | passed |
+| `lost`: a controller is killed as a burst begins, and finds its machines again | passed |
+
+These machines run three levels deep, where memory is written at 10 to 40 MiB/s, so resizes land before the brake is
+needed. They show that placement, moves and handovers work; the fast bursts above are from single-node clusters.
+
 ## Limits
 
 - virtax resizes memory in steps of 128 MiB and never below what the machine started with, so start machines small.
 - The brake is in the guest's cgroups. Root inside the machine can move it: this protects a workload from running out,
   it does not contain a hostile one. The budget is enforced outside, by the controller.
 - The brake slows programs down. One with tight deadlines may prefer `brake = false` and a larger `min`.
-- Tested on single-node clusters with virtax 0.1.21. Clusters of several workers get one controller each by design, but
-  that has not been tested.
+- Tested with virtax 0.1.21 on clusters of one and of two workers, the latter on one physical host. A fast burst at the
+  very moment of a move has not been measured.
 
 ## What is new
 

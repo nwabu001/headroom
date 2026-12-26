@@ -1,7 +1,6 @@
 # Two workers: real virtax on one GitHub-hosted runner, each worker in a virtual machine of its own.
 name: workers
 on:
-  push: { branches: [workers] }
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "workers-${{ github.ref }}", cancel-in-progress: true }
