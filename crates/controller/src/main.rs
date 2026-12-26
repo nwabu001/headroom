@@ -121,6 +121,19 @@ impl Controller {
         }
     }
 
+    /// Whether a machine that answered here is where the list had it. The first that is shows which worker this is, so
+    /// one that moved between the list and its answer must not: the controller would follow another worker's machines.
+    async fn is_here(&self, machine: &Machine) -> bool {
+        if lock(&self.here).is_none() {
+            let Ok(now) = self.client.machine(&machine.id).get().await else { return false };
+            if now.on.is_none() || now.on != machine.on || now.moving.is_some() {
+                return false;
+            }
+            *lock(&self.here) = now.on.as_ref().map(ToString::to_string);
+        }
+        true
+    }
+
     /// One machine, for as long as its agent answers here.
     async fn follow(self: &Arc<Self>, machine: &Machine, owner: &Owner) {
         let id = machine.id.as_str();
@@ -128,8 +141,8 @@ impl Controller {
         let Ok(mut before) = self.exchange(id, &Orders { only_looks: true, ..Orders::default() }).await else {
             return;
         };
-        if let Some(on) = &machine.on {
-            lock(&self.here).get_or_insert_with(|| on.to_string());
+        if !self.is_here(machine).await {
+            return;
         }
         let most = machine.shape.most.unwrap_or_default();
         let most_mib = most.memory.map_or(before.base_mib, |bytes| bytes.get() >> 20);
@@ -218,7 +231,8 @@ impl Controller {
                 Ok(Err(error)) => error.to_string(),
                 Err(_) => "the control API did not answer in time".to_owned(),
             };
-            lock(&this.fleet).refused(&id);
+            let now = this.now();
+            lock(&this.fleet).refused(now, &id);
             log("resize-refused", &id, json!({ "why": why }));
         });
     }

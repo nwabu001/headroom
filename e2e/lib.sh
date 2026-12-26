@@ -3,14 +3,17 @@ set -uo pipefail
 source .virtax/env
 LOG=/var/lib/virtax/services/host/headroom/log
 FAILED=0
+# on_worker NAME COMMAND…: on that worker's host, which is this one unless scripts/workers-up.sh made the cluster.
+on_worker() { local w=$1; shift; if [ -n "${WORKERS:-}" ]; then ssh -n "ubuntu@10.77.0.1${w#worker-}" "$(printf '%q ' "$@")"; else "$@"; fi; }
 now() { date +%s%3N; }
 say() { printf '%s\n' "$*"; }
 check() { local what=$1; shift; if "$@"; then say "ok    $what"; else say "FAIL  $what"; FAILED=1; fi; }
 network() { NET=$(vx network create --name "$1" --json | jq -r .id); IMG=$(vx disk from-image docker.io/library/busybox:1.37 --name base --json | jq -r .id); vx disk wait "$IMG" >/dev/null 2>&1; }
-# machine NAME MOST-MEMORY [CONFIG|none] [START-MEMORY]: prints its id once it runs.
+# machine NAME MOST-MEMORY [CONFIG|none] [START-MEMORY] [WORKER]: prints its id once it runs.
 machine() {
   local disk service=(); disk=$(vx disk copy "$IMG" --name "$1" --json | jq -r .id); vx disk wait "$disk" >/dev/null 2>&1
   [ "${3:-}" = none ] || service=(--service headroom --config "headroom=${3:-null}")
+  [ -z "${5:-}" ] || service+=(--on "$5")
   vx machine create "$disk" --name "$1" --cpus 1 --memory "${4:-512M}" --most-cpus 2 --most-memory "$2" --net "eth0=$NET" \
     "${service[@]}" --wait --json -- sleep 1000000 2>/dev/null | jq -r .id
 }

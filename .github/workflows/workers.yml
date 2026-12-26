@@ -3,28 +3,38 @@ name: workers
 on:
   push: { branches: [workers] }
   workflow_dispatch:
-permissions: { contents: read, actions: read }
+permissions: { contents: read }
 concurrency: { group: "workers-${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  probe:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - run: uname -r; nproc; free -m; lscpu | grep Model; bash scripts/runner-room.sh; bash scripts/workers-up.sh
-      - name: a machine and a move
-        run: |
-          source .virtax/env; set -x
-          NET=$(vx network create --name n --json | jq -r .id); IMG=$(vx disk from-image docker.io/library/busybox:1.37 --name base --json | jq -r .id); time vx disk wait $IMG
-          D=$(vx disk copy $IMG --json | jq -r .id); vx disk wait $D
-          time M=$(vx machine create $D --name m --cpus 1 --memory 512M --most-cpus 2 --most-memory 2G --net eth0=$NET --wait --json -- sleep 100000 | jq -r .id)
-          time vx machine exec $M --no-terminal -- cat /proc/uptime; vx machine get $M --json | jq -c '{on,phase,shape}'
-          to=worker-0; [ "$(vx machine get $M --json | jq -r .on)" = worker-0 ] && to=worker-1
-          time vx machine resize $M --memory 1024M; sleep 3; vx machine exec $M --no-terminal -- free -m
-          time vx machine move $M --to $to --wait; vx machine get $M --json | jq -c '{on,phase,shape}'
-          time vx machine exec $M --no-terminal -- cat /proc/uptime
+      - run: sudo apt-get install -y -q musl-tools >/dev/null; rustup toolchain install stable --profile minimal -t x86_64-unknown-linux-musl && rustup default stable
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "build-${{ hashFiles('Cargo.lock') }}", restore-keys: build- }
+      - run: cargo build --locked --release --target x86_64-unknown-linux-musl --workspace; mkdir programs; cp target/x86_64-unknown-linux-musl/release/headroom{,-agent,-controller} programs/
+      - uses: actions/upload-artifact@v4
+        with: { name: programs, path: programs }
+  scenario:
+    needs: build
+    name: ${{ matrix.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { case: [apart, moves, mid, full, lost] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: programs, path: programs }
+      - run: chmod +x programs/*; uname -r; nproc; free -m; lscpu | grep Model; bash scripts/runner-room.sh; bash scripts/workers-up.sh
+      - run: bash scripts/headroom-up.sh programs 'budget = "2G", shrink_after = 5' 2>&1 | tail -30
+      - run: timeout 720 bash e2e/workers.sh ${{ matrix.case }}
       - if: failure()
         run: |
-          tail -15 .virtax/vms/*.console || true
-          for w in 10 11; do ssh ubuntu@10.77.0.$w 'uname -r; free -m; sudo journalctl --no-pager -u virtax-worker -u virtax-storage | grep -E "WARN|ERROR|error" | cut -c1-300 | tail -25'; done
+          tail -n 15 .virtax/vms/*.console || true
+          for w in 10 11; do echo "== $w"; ssh ubuntu@10.77.0.$w 'uname -r; free -m; sudo tail -30 /var/lib/virtax/services/host/headroom/log; sudo journalctl --no-pager -u virtax-worker -u virtax-storage | grep -E "WARN|ERROR|error|service" | cut -c1-300 | tail -25'; done

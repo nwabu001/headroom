@@ -17,6 +17,8 @@ pub const PATIENCE_MS: u64 = 15_000;
 const RESIZE_MOST_MS: u64 = 20_000;
 /// Processors that the guest has not got after this long are asked for again.
 const CPUS_MOST_MS: u64 = 5_000;
+/// After virtax refused a resize, as it does while a machine moves to another worker, the next one waits this long.
+const REFUSED_MS: u64 = 500;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
@@ -62,6 +64,8 @@ struct Member {
     /// Others need what it can spare: it is asked at once, not after a quiet while.
     called: bool,
     short_since: Option<u64>,
+    /// When virtax last refused to resize it; none once a resize has landed or none is wanted.
+    refused_at: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -110,6 +114,7 @@ impl Fleet {
             trying: 0,
             called: false,
             short_since: None,
+            refused_at: None,
         };
         self.members.insert(id.to_owned(), member);
     }
@@ -119,9 +124,10 @@ impl Fleet {
     }
 
     /// The resize could not be asked for: the machine is as large as it was.
-    pub fn refused(&mut self, id: &str) {
+    pub fn refused(&mut self, now: u64, id: &str) {
         let Some(member) = self.members.get_mut(id) else { return };
         member.cpus_coming = None;
+        member.refused_at = Some(now);
         if let Some(resizing) = member.resizing.take() {
             member.size.memory_mib = resizing.from_mib;
         }
@@ -141,6 +147,7 @@ impl Fleet {
             if there || took > RESIZE_MOST_MS {
                 member.size.memory_mib = report.total_mib;
                 member.resizing = None;
+                member.refused_at = None;
                 member.trying = 0;
             }
         } else if report.total_mib > 0 {
@@ -153,7 +160,8 @@ impl Fleet {
         member.cpus_coming =
             member.cpus_coming.filter(|&(to, since)| report.cpus != to && now.saturating_sub(since) <= CPUS_MOST_MS);
         let mut cpus = member.sizer.cpus(now, report, &member.bounds, &self.tuning);
-        if member.cpus_coming.is_some() {
+        let too_soon = member.refused_at.is_some_and(|at| now.saturating_sub(at) < REFUSED_MS);
+        if member.cpus_coming.is_some() || too_soon {
             cpus = report.cpus;
         } else if cpus != report.cpus {
             member.cpus_coming = Some((cpus, now));
@@ -164,13 +172,13 @@ impl Fleet {
             Move::Grow(to) => {
                 member.wants_mib = to;
                 (member.called, try_mib) = (false, 0);
-                size.memory_mib = self.grant(id, to);
+                size.memory_mib = if too_soon { size.memory_mib } else { self.grant(id, to) };
             }
             Move::Try(at) if member.resizing.is_none() => {
                 member.wants_mib = at;
                 try_mib = at;
             }
-            Move::Shrink(at) if member.resizing.is_none() => {
+            Move::Shrink(at) if member.resizing.is_none() && !too_soon => {
                 member.wants_mib = at;
                 member.called = false;
                 size.memory_mib = at;
@@ -188,11 +196,15 @@ impl Fleet {
         let Some(member) = self.members.get_mut(id) else { return Decision::default() };
         let most = round_down(member.bounds.max_mib, member.bounds.base_mib);
         let was = member.size;
-        // It lacks something only the others can give.
-        let short = member.wants_mib > size.memory_mib;
+        if member.wants_mib <= was.memory_mib && !too_soon {
+            member.refused_at = None;
+        }
+        let refused = member.refused_at.is_some() && member.wants_mib > was.memory_mib;
+        // It lacks something only the others can give, or that virtax does not give now.
+        let short = member.wants_mib > size.memory_mib || refused;
         let since = if short { Some(*member.short_since.get_or_insert(now)) } else { None };
         member.short_since = since;
-        let waited_out = since.is_some_and(|since| now - since > PATIENCE_MS) && free < STEP_MIB;
+        let waited_out = since.is_some_and(|since| now - since > PATIENCE_MS) && (free < STEP_MIB || refused);
 
         member.trying = try_mib;
         member.size = size;
@@ -202,7 +214,7 @@ impl Fleet {
             member.resizing = Some(Resizing { from_mib, to_mib: size.memory_mib, since: now });
         }
         Decision {
-            can_grow: member.resizing.is_some() || (size.memory_mib < most && !waited_out),
+            can_grow: (member.resizing.is_some() && !refused) || (size.memory_mib < most && !waited_out),
             try_mib,
             hurried: member.called,
             waits_for_mib: if short { member.wants_mib } else { 0 },
@@ -282,7 +294,7 @@ mod tests {
         };
         assert_eq!(asked(&mut fleet, 0, 3_000), 1);
         assert_eq!(asked(&mut fleet, 3_000, 7_000), 1, "they never came: once more");
-        fleet.refused("a");
+        fleet.refused(7_000, "a");
         assert_eq!(asked(&mut fleet, 7_000, 8_000), 1, "it was refused: once more");
     }
 
@@ -336,9 +348,9 @@ mod tests {
     fn a_resize_that_is_refused_gives_back_what_it_held() {
         let mut fleet = fleet(8192, &[("a", 512)]);
         fleet.report(0, "a", &braked(512, 420));
-        fleet.refused("a");
+        fleet.refused(50, "a");
         assert_eq!(fleet.given_mib(), 512);
-        assert!(fleet.report(100, "a", &braked(512, 420)).resize.is_some(), "and is asked for again");
+        assert!(fleet.report(50 + REFUSED_MS, "a", &braked(512, 420)).resize.is_some(), "and is asked for again");
     }
 
     #[test]
@@ -417,5 +429,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// virtax resizes no machine that is on its way to another worker, and none past what its worker has.
+    #[test]
+    fn a_refused_resize_is_asked_for_again_but_not_at_every_report() {
+        let mut fleet = fleet(8192, &[("a", 512)]);
+        let mut asked = 0;
+        for now in (0..5_000).step_by(100) {
+            if fleet.report(now, "a", &braked(512, 480)).resize.is_some() {
+                asked += 1;
+                fleet.refused(now, "a");
+            }
+        }
+        assert!((8..=11).contains(&asked), "{asked}");
+        assert_eq!(fleet.given_mib(), 512);
+    }
+
+    #[test]
+    fn the_brake_lets_go_when_virtax_keeps_refusing_and_holds_again_once_it_gives() {
+        let mut fleet = fleet(8192, &[("a", 512)]);
+        let mut held_until = 0;
+        for now in (0..30_000).step_by(100) {
+            let decision = fleet.report(now, "a", &braked(512, 480));
+            if decision.can_grow {
+                held_until = now;
+            }
+            if decision.resize.is_some() {
+                fleet.refused(now, "a");
+            }
+        }
+        assert!((PATIENCE_MS..PATIENCE_MS + 1_000).contains(&held_until), "{held_until}");
+        let given = (30_000..31_000).step_by(100).find_map(|now| fleet.report(now, "a", &sees(512, 480)).resize);
+        let to = given.expect("asked for again").memory_mib;
+        assert!(fleet.report(31_500, "a", &sees(to, 480)).can_grow);
     }
 }

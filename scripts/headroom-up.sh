@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Adds Headroom to the single-node virtax that scripts/virtax-up.sh made: a registry on this host with the two images,
+# Adds Headroom to the virtax that scripts/virtax-up.sh or scripts/workers-up.sh made: a registry on this host with the two images,
 # a secret with the API key, and the two services in cluster.toml.
 #   scripts/headroom-up.sh DIRECTORY-WITH-THE-PROGRAMS ['{"budget":"4G"}'-like TOML table: budget = "4G", brake = true]
 set -euo pipefail
@@ -40,6 +40,9 @@ command = ["/bin/headroom-agent"]
 hooks = ["after-start-from-point", "after-wake"]
 T
 bin/virtax-install up cluster.toml
-for _ in $(seq 150); do sudo grep -q '"starts"' /var/lib/virtax/services/host/headroom/log 2>/dev/null && break; sleep 0.2; done
-sudo tail -n 5 /var/lib/virtax/services/host/headroom/log
+log=/var/lib/virtax/services/host/headroom/log
+for worker in ${WORKERS:-here}; do
+  at() { if [ "$worker" = here ]; then sh -c "$1"; else ssh -n "$worker" "$1"; fi; }
+  at "for _ in \$(seq 300); do sudo grep -q starts $log 2>/dev/null && break; sleep 0.2; done; sudo tail -n 5 $log"
+done
 vx host-service list; vx guest-service list
