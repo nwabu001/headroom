@@ -6,7 +6,7 @@ set -euo pipefail
 VERSION=${VIRTAX_VERSION:-0.1.21} WORKER_MEMORY=${WORKER_MEMORY:-6G} WORKER_CPUS=${WORKER_CPUS:-4}
 base=https://storage.googleapis.com/virtax-releases
 image=https://cloud-images.ubuntu.com/releases/resolute/release/ubuntu-26.04-server-cloudimg-amd64.img
-dir=$PWD/.virtax here=10.77.0.1 names=(worker-0 worker-1)
+dir=$PWD/.virtax here=192.168.77.1 names=(worker-0 worker-1)
 die() { echo "workers-up: $*" >&2; exit 1; }
 step() { echo "[$SECONDS s] $*"; }
 [ -e /dev/kvm ] || die "/dev/kvm is missing"
@@ -30,7 +30,7 @@ step "the network between the nodes"
 out=$(ip -4 -json route get 1.1.1.1 | jq -r '.[0].dev')
 sudo ip link add workers type bridge; sudo ip addr add $here/24 dev workers; sudo ip link set workers up
 sudo sysctl -qw net.ipv4.ip_forward=1
-sudo iptables -t nat -A POSTROUTING -s 10.77.0.0/24 ! -d 10.77.0.0/24 -o "$out" -j MASQUERADE
+sudo iptables -t nat -A POSTROUTING -s 192.168.77.0/24 ! -d 192.168.77.0/24 -o "$out" -j MASQUERADE
 sudo iptables -I FORWARD -i workers -j ACCEPT; sudo iptables -I FORWARD -o workers -j ACCEPT
 
 step "one namespace for both workers"
@@ -46,7 +46,7 @@ grep -qxFf ~/.ssh/id_ed25519.pub ~/.ssh/authorized_keys 2>/dev/null || cat ~/.ss
 chmod go-w ~; sudo systemctl start ssh
 i=0
 for name in "${names[@]}"; do
-  at=10.77.0.$((10 + i)) mac=52:54:00:77:00:$((10 + i))
+  at=192.168.77.$((10 + i)) mac=52:54:00:77:00:$((10 + i))
   qemu-img create -q -f qcow2 -F qcow2 -b base.img "vms/$name.qcow2" 48G
   printf '#cloud-config\nhostname: %s\nssh_authorized_keys: ["%s"]\npackage_update: false\n' "$name" "$(cat ~/.ssh/id_ed25519.pub)" > "vms/$name.user"
   printf 'version: 2\nethernets:\n  eth0:\n    match: {macaddress: "%s"}\n    set-name: eth0\n    addresses: [%s/24]\n    routes: [{to: default, via: %s}]\n    nameservers: {addresses: [1.1.1.1, 8.8.8.8]}\n' $mac $at $here > "vms/$name.net"
@@ -57,7 +57,7 @@ for name in "${names[@]}"; do
     -netdev "tap,id=n,ifname=tap$i,script=no,downscript=no,vhost=on" -device "virtio-net-pci,netdev=n,mac=$mac"
   i=$((i + 1))
 done
-for at in 10.77.0.10 10.77.0.11; do
+for at in 192.168.77.10 192.168.77.11; do
   for _ in $(seq 120); do ssh-keyscan -T 2 -H $at 2>/dev/null | grep -q . && break; sleep 1; done
   ssh-keyscan -H $at >> ~/.ssh/known_hosts 2>/dev/null
   ssh -o BatchMode=yes ubuntu@$at 'cloud-init status --wait >/dev/null; uname -r; ls -l /dev/kvm' || { tail -20 vms/*.console; die "no worker at $at"; }
@@ -87,8 +87,8 @@ i=0
 for name in "${names[@]}"; do cat >> cluster.toml <<T; i=$((i + 1)); done
 [[worker]]
 name = "$name"
-ssh = "ubuntu@10.77.0.$((10 + i))"
-at = "10.77.0.$((10 + i))"
+ssh = "ubuntu@192.168.77.$((10 + i))"
+at = "192.168.77.$((10 + i))"
 [worker.storage.target]
 host_nqn = "nqn.2026-12.headroom:$name"
 host_id = "00000000-0000-4000-8000-00000000000$((i + 1))"
@@ -97,7 +97,7 @@ bin/virtax-install up cluster.toml
 cat > env <<T
 export VIRTAX_API=$here
 export VIRTAX_API_KEY="\$(cat "$dir/.virtax-state/api-key")"
-export WORKERS="ubuntu@10.77.0.10 ubuntu@10.77.0.11"
+export WORKERS="ubuntu@192.168.77.10 ubuntu@192.168.77.11"
 export PATH="$dir/bin:\$PATH"
 T
 source ./env; vx node list; step "up"

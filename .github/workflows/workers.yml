@@ -37,4 +37,4 @@ jobs:
       - if: failure()
         run: |
           tail -n 15 .virtax/vms/*.console || true
-          for w in 10 11; do echo "== $w"; ssh ubuntu@10.77.0.$w 'uname -r; free -m; sudo tail -30 /var/lib/virtax/services/host/headroom/log; sudo journalctl --no-pager -u virtax-worker -u virtax-storage | grep -E "WARN|ERROR|error|service" | cut -c1-300 | tail -25'; done
+          for w in 10 11; do echo "== $w"; ssh ubuntu@192.168.77.$w 'uname -r; free -m; sudo tail -30 /var/lib/virtax/services/host/headroom/log; sudo journalctl --no-pager -u virtax-worker -u virtax-storage | grep -E "WARN|ERROR|error|service" | cut -c1-300 | tail -25'; done

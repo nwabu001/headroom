@@ -4,7 +4,7 @@ source .virtax/env
 LOG=/var/lib/virtax/services/host/headroom/log
 FAILED=0
 # on_worker NAME COMMAND…: on that worker's host, which is this one unless scripts/workers-up.sh made the cluster.
-on_worker() { local w=$1; shift; if [ -n "${WORKERS:-}" ]; then ssh -n "ubuntu@10.77.0.1${w#worker-}" "$(printf '%q ' "$@")"; else "$@"; fi; }
+on_worker() { local w=$1; shift; if [ -n "${WORKERS:-}" ]; then ssh -n "ubuntu@192.168.77.1${w#worker-}" "$(printf '%q ' "$@")"; else "$@"; fi; }
 now() { date +%s%3N; }
 say() { printf '%s\n' "$*"; }
 check() { local what=$1; shift; if "$@"; then say "ok    $what"; else say "FAIL  $what"; FAILED=1; fi; }
